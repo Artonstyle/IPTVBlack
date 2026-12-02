@@ -17253,7 +17253,7 @@ function renderAnimeLetterBar(){
   }
 }
 function slugFromAnimeUrl(url){
-  var m=String(url||"").match(/\/anime\/stream\/([^\/\?]+)/);
+  var m=String(url||"").match(/\/anime\/(?:stream\/)?([^\/\?#]+)/);
   return m ? String(m[1]||"").trim() : "";
 }
 function buildDenseAnimeEpisodeRange(seasonNum, maxEpisode, seasonUrl, poster){
@@ -17880,25 +17880,54 @@ function buildAnimeResolverCatalogUrl(baseUrl){
   if(base.indexOf("?")>-1) return base + "&action=catalog";
   return base.replace(/\/+$/,"") + "/catalog";
 }
-function parseDirectAnimeCatalog(html){
-  function clean(value){return String(value||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&nbsp;/g," ").replace(/\s+/g," ").trim();}
-  var rows=[],seen={},match;
-  var re=/<a\b([^>]*?)href\s*=\s*(["'])([^"']+)\2([^>]*)>([\s\S]*?)<\/a>/gi;
+function parseDirectAnimeCatalog(html, pageUrl) {
+  var rows=[], seen={};
+  function clean(value) {
+    return String(value||"").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,"").replace(/<[^>]*>/g," ")
+      .replace(/&#x([0-9a-f]+);/gi,function(_,n){return String.fromCharCode(parseInt(n,16));}).replace(/&#(\d+);/g,function(_,n){return String.fromCharCode(Number(n));})
+      .replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&nbsp;/g," ").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s+/g," ").trim();
+  }
+  function absolute(value) {
+    var url=clean(value);
+    if(url.indexOf("//")===0)return "https:"+url;
+    if(url.charAt(0)==="/")return "https://aniworld.to"+url;
+    return url;
+  }
+  function attr(text, name) {
+    var re=new RegExp("(?:^|\\s)"+name+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))","i");
+    var m=String(text||"").match(re);
+    return m?(m[1]!==undefined?m[1]:m[2]!==undefined?m[2]:m[3]):"";
+  }
+  function imageSource(attrs) {
+    var set=attr(attrs,"data-srcset")||attr(attrs,"srcset");
+    var candidates=[attr(attrs,"data-src"),attr(attrs,"data-lazy-src"),attr(attrs,"src"),set.split(",")[0].trim().split(/\s+/)[0]];
+    for(var i=0;i<candidates.length;i++){
+      var url=absolute(candidates[i]);
+      if(/^https?:\/\/[^/@\s]+(?:\/|$)/i.test(url)&&!/\/(?:german|english|japanese)(?:-[a-z]+)?\.svg(?:\?|$)/i.test(url))return url;
+    }
+    return "";
+  }
+  var re=/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, match;
   while((match=re.exec(String(html||"")))){
-    var url=normalizeAniworldEpisodeUrl(match[3]).replace(/[?#].*$/,"").replace(/\/$/,"");
-    if(!/^https:\/\/aniworld\.to\/anime\/stream\/[^/]+$/i.test(url))continue;
-    var attrs=match[1]+" "+match[4];
-    var title=clean(match[5]).replace(/\s*alle folgen ansehen\s*$/i,"");
-    if(!title)title=clean((attrs.match(/\btitle\s*=\s*["']([^"']+)["']/i)||[])[1]);
-    if(!title)title=clean((match[5].match(/\balt\s*=\s*["']([^"']+)["']/i)||[])[1]);
+    var attrs=match[1], inner=match[2];
+    var url=absolute(attr(attrs,"href")).replace(/[?#].*$/,"").replace(/\/+$/,"").replace(/^https?:\/\/(?:www\.)?aniworld\.to\//i,"https://aniworld.to/");
+    var route=url.match(/^https:\/\/aniworld\.to\/anime\/(?:stream\/)?([^/]+)$/i);
+    if(!route||/^(?:stream|suche|search|genres?|beliebt|popular)$/i.test(route[1]))continue;
+    var imageAttrs=(inner.match(/<img\b([^>]*)>/i)||[])[1]||"";
+    var title=clean(attr(attrs,"data-title")||attr(attrs,"title")||attr(imageAttrs,"alt")||inner).replace(/\s*alle folgen ansehen\s*$/i,"").trim();
     if(!title)continue;
-    var image=match[5].match(/<img\b[^>]*?(?:data-src|src)\s*=\s*["']([^"']+)["']/i);
-    var poster=image?normalizeAniworldEpisodeUrl(image[1]):"";
-    if(seen[url]!==undefined){if(poster&&!rows[seen[url]][2])rows[seen[url]][2]=poster;continue;}
-    seen[url]=rows.length;rows.push([title,url,poster,""]);
+    var poster=imageSource(imageAttrs),genre=clean(attr(attrs,"data-genre")||attr(attrs,"data-genres"));
+    var key=url.replace("/anime/stream/","/anime/").toLowerCase();
+    if(Object.prototype.hasOwnProperty.call(seen,key)){
+      var previous=rows[seen[key]];
+      if(poster&&!previous[2])previous[2]=poster;
+      if(genre&&!previous[3])previous[3]=genre;
+      if(url.indexOf("/anime/stream/")<0)previous[1]=url;
+    }else{seen[key]=rows.length;rows.push([title,url,poster,genre]);}
   }
   return rows;
 }
+
 function fetchAniworldCatalogFromResolver(){
   if(remoteAniworldCatalogLoaded)return Promise.resolve(REMOTE_ANIWORLD_CATALOG_RAW.slice());
   if(remoteAniworldCatalogPromise)return remoteAniworldCatalogPromise;
@@ -20444,7 +20473,7 @@ function renderVodGrid(){
     var posterAttrs=(vodMode==="filmo")
       ? ' data-filmo-title="'+esc(String(it.title||"Filmo"))+'" onerror="this.onerror=null;this.src=buildFilmoPosterDataUrl(this.getAttribute(\'data-filmo-title\'),\'movie\');"'
       : ' onerror="this.onerror=null;this.src=\'https://aniworld.to/public/img/home/serien-ansehen.png\';"';
-    var imageNetworkAttrs=(vodMode==="filmo") ? "" : ' referrerpolicy="no-referrer" crossorigin="anonymous"';
+    var imageNetworkAttrs=(vodMode==="anime") ? ' referrerpolicy="no-referrer"' : (vodMode==="filmo") ? "" : ' referrerpolicy="no-referrer" crossorigin="anonymous"';
     var selectedOverlay=(area==="vodGrid" && i===vodItemIdx) ? '<div class="vod-focus-overlay"></div>' : '';
     html += '<div class="vod-card'+(isSeenItem?' seen':'')+(selectedOverlay?' focused':'')+'" data-idx="'+i+'">'+
               (isSeenItem ? '<div class="vod-seen-badge">GESEHEN</div>' : '') +
