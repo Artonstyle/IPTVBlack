@@ -17647,6 +17647,7 @@ function normalizeAniworldLanguageLabel(key){
   if(k==="1") return "(DE)";
   if(k==="2") return "(JPN) Sub: (EN)";
   if(k==="3") return "(JPN) Sub: (DE)";
+  if(k==="4") return "(EN)";
   return "(? )";
 }
 function aniworldLanguagePriority(key){
@@ -17673,9 +17674,9 @@ function parseAniworldHosterEntries(html){
     var m=String(text||"").match(new RegExp("(?:^|\\s)"+name+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))","i"));
     return m?(m[1]!==undefined?m[1]:m[2]!==undefined?m[2]:m[3]):"";
   }
-  function clean(text){return String(text||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/\s+/g," ").trim();}
+  function clean(text){return String(text||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x([0-9a-f]+);/gi,function(_,n){return String.fromCharCode(parseInt(n,16));}).replace(/&#([0-9]+);/g,function(_,n){return String.fromCharCode(Number(n));}).replace(/\s+/g," ").trim();}
   function add(attrs,body){
-    var target=attr(attrs,"data-link-target")||attr(attrs,"data-hoster-link")||attr(attrs,"href");
+    var target=attr(attrs,"data-play-url")||attr(attrs,"data-link-target")||attr(attrs,"data-hoster-link")||attr(attrs,"href");
     if(!target)return;
     target=clean(target);
     if(!/^https?:\/\//i.test(target)&&target.charAt(0)!=="/")return;
@@ -17683,20 +17684,20 @@ function parseAniworldHosterEntries(html){
     if(!/^https?:\/\/[^/@\s]+(?:\/|$)/i.test(target))return;
     var heading=(body.match(/<h[234]\b[^>]*>([\s\S]*?)<\/h[234]>/i)||[])[1];
     var image=(body.match(/<img\b([^>]*)>/i)||[])[1]||"";
-    var name=clean(attr(attrs,"data-hoster-name")||heading||attr(image,"alt")||attr(attrs,"title")||body);
+    var name=clean(attr(attrs,"data-provider-name")||attr(attrs,"data-hoster-name")||heading||attr(image,"alt")||attr(attrs,"title")||body);
     if(!name)return;
     // A real target is required; labels alone never create a provider.
-    var lang=attr(attrs,"data-lang-key")||attr(attrs,"data-language-key")||attr(attrs,"data-language")||"";
+    var lang=attr(attrs,"data-language-id")||attr(attrs,"data-lang-key")||attr(attrs,"data-language-key")||attr(attrs,"data-language")||"";
     var id=attr(attrs,"id"),idMatch=id.match(/^episodeLink(.+)$/);
     if(/https:\/\/aniworld\.to\/dl\/2010/.test(target)&&idMatch)target=target.replace("/dl/2010","/redirect/"+idMatch[1]);
     var key=target+"|"+name+"|"+lang;if(seen[key])return;seen[key]=1;
     out.push({name:name,languageKey:String(lang),url:target});
   }
-  var re=/<([a-z][\w-]*)\b([^>]*(?:data-link-target|data-hoster-link)\s*=[^>]*)>([\s\S]*?)<\/\1>/gi,match;
+  var re=/<([a-z][\w-]*)\b([^>]*(?:data-play-url|data-link-target|data-hoster-link)\s*=[^>]*)>([\s\S]*?)<\/\1>/gi,match;
   while((match=re.exec(source)))add(match[2],match[3]);
   var anchor=/<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   while((match=anchor.exec(source))){
-    if(/^(?:https:\/\/aniworld\.to)?\/redirect\/[^/?#]+/i.test(attr(match[1],"href")))add(match[1],match[2]);
+    if(/^(?:https:\/\/aniworld\.to)?\/(?:redirect\/[^/?#]+|r\?[^#]+)/i.test(attr(match[1],"href")))add(match[1],match[2]);
   }
   return out;
 }
@@ -17902,7 +17903,13 @@ function extractAniworldNestedCandidates(html, baseUrl){
   return out.slice(0, 8);
 }
 function fetchAniworldUrlWithHeaders(url, referer){
-  return fetchAnimePage(url);
+  return fetchAnimePage(url).then(function(response){
+    if(/^https:\/\/aniworld\.to\/r(?:\?|$)/i.test(String(url||"")) &&
+       /^https:\/\/(?:www\.)?aniworld\.to(?:\/|$)/i.test(String(response.url||""))){
+      throw new Error("AniWorld hat den Anbieter noch nicht freigegeben. Die Quellseite kann eine Bestätigung erfordern; es wurde keine externe Videoseite erreicht.");
+    }
+    return response;
+  });
 }
 function buildAnimeResolverCatalogUrl(baseUrl){
   var base=String(baseUrl||"").trim();
@@ -18530,7 +18537,7 @@ function loadAnimeHostersFromEpisodePage(ep,episodeUrl,requestId){
     var hosters=parseAniworldHostersFromHtml(html);
     if(!hosters.length){
       var pageTitle=stripHtmlText((String(html||"").match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||"").slice(0,100);
-      var markedLinks=(String(html||"").match(/data-link-target|data-hoster-link|\/redirect\//gi)||[]).length;
+      var markedLinks=(String(html||"").match(/data-play-url|data-link-target|data-hoster-link|\/redirect\/|\/r\?/gi)||[]).length;
       throw new Error("Keine Hoster erkannt. Antwort: "+String(html||"").length+" Zeichen, "+markedLinks+" Anbieter-Markierungen. Seitentitel: "+(pageTitle||"nicht vorhanden"));
     }
     var items=hosters.map(function(hoster,index){
