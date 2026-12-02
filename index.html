@@ -3059,6 +3059,7 @@
       transform:translateY(-2px) scale(1.02);
       filter:saturate(1.06);
     }
+    .anime-structure-chip.upcoming{opacity:.55;border-style:dashed;font-size:18px;}
     .anime-structure-chip.seen{
       background:linear-gradient(180deg, #3ca66d 0%, #21603e 100%);
       color:#f3fff8;
@@ -17568,7 +17569,40 @@ function parseAniworldSeasonsFromHtml(seriesUrl, html, poster){
     };
   });
 
-  return normalizeAnimeSeasonsDense(seasons, baseUrl, poster);
+  return annotateAnimeEpisodeAvailability(normalizeAnimeSeasonsDense(seasons, baseUrl, poster),s,seriesUrl);
+}
+function annotateAnimeEpisodeAvailability(seasons,html,seriesUrl){
+  var rows=String(html||"").match(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)||[];
+  var flags={},defaultSeason=aniworldSeasonNumberFromUrl(seriesUrl)||1;
+  rows.forEach(function(row){
+    var text=stripHtmlText(row);
+    var upcoming=/\b(?:demnächst|demnaechst|upcoming|TBA)\b/i.test(text) || /\b(?:upcoming|not-available)\b/i.test((row.match(/<tr\b([^>]*)>/i)||[])[1]||"");
+    if(!upcoming || /data-play-url|data-provider-name|\b(?:VOE|Doodstream|Filemoon|Vidmoly|Streamtape)\b/i.test(row))return;
+    var urls=[],linkRe=/(?:href|data-href|data-url)\s*=\s*["']([^"']*\/staffel-(\d+)\/episode-(\d+)[^"']*)["']/gi,m;
+    while((m=linkRe.exec(row)))urls.push({season:Number(m[2]),episode:Number(m[3])});
+    if(!urls.length){
+      var attrs=(row.match(/<tr\b([^>]*)>/i)||[])[1]||"";
+      var num=animeHtmlAttr(attrs,"data-episode-number")||animeHtmlAttr(attrs,"data-episode-season-id")||stripHtmlText((row.match(/<td\b[^>]*>([\s\S]*?)<\/td>/i)||[])[1]||"");
+      if(/^\d+$/.test(num))urls.push({season:defaultSeason,episode:Number(num)});
+    }
+    urls.forEach(function(entry){flags[entry.season+":"+entry.episode]=text.slice(0,220);});
+  });
+  (seasons||[]).forEach(function(season){
+    (season.episodes||[]).forEach(function(ep){
+      var num=Number(ep.episode_num||ep.raw&&ep.raw.episode_num||0);
+      if(!num)return;
+      var hint=flags[Number(season.number||1)+":"+num];
+      ep.available=!hint;ep.releaseHint=hint||"";
+    });
+  });
+  return seasons;
+}
+function showAnimeUnavailableEpisode(ep){
+  if(vodMode!=="anime" || !ep || ep.available!==false)return false;
+  var message=ep.releaseHint||"Diese Folge ist angekuendigt; es sind noch keine Hoster verfuegbar.";
+  if($("info-box"))$("info-box").innerText=message;
+  if($("series-detail-pagehint"))$("series-detail-pagehint").innerText=message;
+  return true;
 }
 function extractCompleteAniworldSeasonEpisodes(seasonUrl, html, poster){
   var finalSeasonUrl=normalizeAniworldEpisodeUrl(seasonUrl);
@@ -17605,13 +17639,13 @@ function extractCompleteAniworldSeasonEpisodes(seasonUrl, html, poster){
     episode_num:0,
     raw:{episode_num:0}
   });
-  return [{
+  return annotateAnimeEpisodeAvailability([{
     key:"s"+String(wantedSeason),
     label:"Staffel "+String(wantedSeason),
     number:wantedSeason,
     season_url:finalSeasonUrl,
     episodes:episodes
-  }];
+  }],s,seasonUrl);
 }
 function animeHtmlAttr(attrs,name){
   var m=String(attrs||"").match(new RegExp("(?:^|\\s)"+name+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))","i"));
@@ -17861,51 +17895,39 @@ function parseAniworldHostersFromHtml(html){
   setAniworldDiag("hosters-parsed",{hostersDetected:out.length,episodeHtmlBytes:s.length});
   return out;
 }
-function tryExtractPlayableUrlFromHosterHtml(html, baseUrl){
-  var s=String(html||"");
-  var decoded=s
-    .replace(/\\u0026/g,"&")
-    .replace(/\\\//g,"/")
-    .replace(/&amp;/g,"&");
-  var patterns=[
-    /https?:\/\/[^"'\\\s<>]+\.m3u8(?:\?[^"'\\\s<>]*)?/i,
-    /https?:\/\/[^"'\\\s<>]+\.mp4(?:\?[^"'\\\s<>]*)?/i,
-    /https?:\/\/[^"'\\\s<>]+\/playlist\/[^"'\\\s<>]+/i,
-    /https?:\/\/[^"'\\\s<>]+\/master\.txt(?:\?[^"'\\\s<>]*)?/i,
-    /https?:\/\/[^"'\\\s<>]+manifest[^"'\\\s<>]*/i
-  ];
-  for(var i=0;i<patterns.length;i++){
-    var m=s.match(patterns[i]);
-    if(m && m[0]) return m[0];
-    var m2=decoded.match(patterns[i]);
-    if(m2 && m2[0]) return normalizeAniworldEpisodeUrl(m2[0]);
-  }
-  var packedMatches=[
-    s.match(/["'](?:src|file|stream|video|hls)["']\s*:\s*["']([^"']+)["']/i),
-    s.match(/["']?url["']?\s*:\s*["']([^"']+\.(?:m3u8|mp4)(?:\?[^"']*)?)["']/i),
-    s.match(/data-(?:src|url|file)=["']([^"']+)["']/i),
-    s.match(/<iframe[^>]+src=["']([^"']+)["']/i),
-    s.match(/sources?\s*:\s*\[\s*\{[^}]*src\s*:\s*["']([^"']+)["']/i),
-    s.match(/sources?\s*=\s*\[\s*\{[^}]*file\s*:\s*["']([^"']+)["']/i),
-    decoded.match(/["'](?:src|file|stream|video|hls)["']\s*:\s*["']([^"']+)["']/i),
-    decoded.match(/sources?\s*:\s*\[\s*\{[^}]*src\s*:\s*["']([^"']+)["']/i)
-  ];
-  for(var j=0;j<packedMatches.length;j++){
-    if(packedMatches[j] && packedMatches[j][1]) return normalizeAniworldEpisodeUrl(packedMatches[j][1]);
-  }
-  var fileMatch=s.match(/["']file["']\s*:\s*["']([^"']+)["']/i);
-  if(fileMatch && fileMatch[1]) return normalizeAniworldEpisodeUrl(fileMatch[1]);
-  var fileMatchDecoded=decoded.match(/["']file["']\s*:\s*["']([^"']+)["']/i);
-  if(fileMatchDecoded && fileMatchDecoded[1]) return normalizeAniworldEpisodeUrl(fileMatchDecoded[1]);
-  var srcMatch=s.match(/<source[^>]+src=["']([^"']+)["']/i);
-  if(srcMatch && srcMatch[1]) return normalizeAniworldEpisodeUrl(srcMatch[1]);
-  var srcMatchDecoded=decoded.match(/<source[^>]+src=["']([^"']+)["']/i);
-  if(srcMatchDecoded && srcMatchDecoded[1]) return normalizeAniworldEpisodeUrl(srcMatchDecoded[1]);
-  var protocolRelative=decoded.match(/\/\/[^"'\\\s<>]+\.(?:m3u8|mp4)(?:\?[^"'\\\s<>]*)?/i);
-  if(protocolRelative && protocolRelative[0]) return normalizeAniworldEpisodeUrl(protocolRelative[0]);
-  if(baseUrl && /\.(m3u8|mp4)(\?|#|$)/i.test(String(baseUrl))) return normalizeAniworldEpisodeUrl(baseUrl);
-  return "";
+function resolveAnimeHosterResourceUrl(value,baseUrl){
+  var raw=decodeHtmlText(String(value||"").replace(/\\u0026/gi,"&").replace(/\\u002f/gi,"/").replace(/\\\//g,"/")).trim();
+  if(!raw || raw.charAt(0)==="#" || /^(?:javascript|data|blob):/i.test(raw))return "";
+  try{
+    var url=new URL(raw,baseUrl||"https://aniworld.to/");
+    return /^https?:$/.test(url.protocol) && !url.username && !url.password ? url.href : "";
+  }catch(error){return "";}
 }
+function tryExtractPlayableUrlFromHosterHtml(html,baseUrl){
+  var source=String(html||""),m,url;
+  function playable(value){
+    var resolved=resolveAnimeHosterResourceUrl(value,baseUrl);
+    return resolved && isDirectPlayableAniworldUrl(resolved) ? resolved : "";
+  }
+  // Prefer declared video sources over unrelated URLs in scripts or advertising.
+  var tags=/<(?:video|source)\b([^>]*)>/gi;
+  while((m=tags.exec(source))){
+    url=playable(animeHtmlAttr(m[1],"src")||animeHtmlAttr(m[1],"data-src"));
+    if(url)return url;
+  }
+  var decoded=source.replace(/\\u0026/gi,"&").replace(/\\u002f/gi,"/").replace(/\\\//g,"/");
+  var properties=/(?:["'](?:file|src|stream|video|hls|url)["']|\b(?:file|src|stream|video|hls))\s*:\s*["']([^"']+)["']/gi;
+  while((m=properties.exec(decoded))){url=playable(m[1]);if(url)return url;}
+  var attrs=/<[a-z][^>]*\bdata-(?:src|url|file)\s*=\s*(?:"[^"]*"|'[^']*')[^>]*>/gi;
+  while((m=attrs.exec(source))){
+    url=playable(animeHtmlAttr(m[0],"data-file")||animeHtmlAttr(m[0],"data-src")||animeHtmlAttr(m[0],"data-url"));
+    if(url)return url;
+  }
+  var absolute=/(?:https?:)?\/\/[^"'\\\s<>]+\.(?:m3u8|mp4|webm)(?:\?[^"'\\\s<>]*)?|(?:https?:)?\/\/[^"'\\\s<>]+\/(?:playlist\/[^"'\\\s<>]+|master\.txt(?:\?[^"'\\\s<>]*)?)/gi;
+  while((m=absolute.exec(decoded))){url=playable(m[0]);if(url)return url;}
+  return playable(baseUrl);
+}
+
 function pickBestPlayableAniworldUrl(urls){
   var items=(Array.isArray(urls)?urls:[]).map(function(u){
     return normalizeAniworldEpisodeUrl(String(u||"").replace(/\\\//g,"/").trim());
@@ -18024,31 +18046,24 @@ function resolveDoodstreamPlayableFromUrl(url, referer){
     });
   }).catch(function(error){throw new Error("Doodstream / "+stage+": "+String(error.message||error));});
 }
-function extractAniworldNestedCandidates(html, baseUrl){
-  var s=String(html||"");
-  var out=[];
-  var seen={};
-  function add(u){
-    u=normalizeAniworldEpisodeUrl(u);
-    if(!u || seen[u] || isDirectPlayableAniworldUrl(u)) return;
-    seen[u]=1;
-    out.push(u);
+function extractAniworldNestedCandidates(html,baseUrl){
+  var source=String(html||""),out=[],seen={},m;
+  function add(value){
+    var url=resolveAnimeHosterResourceUrl(value,baseUrl);
+    if(!url || url===baseUrl || seen[url] || isDirectPlayableAniworldUrl(url) || /\.(?:js|css|png|jpe?g|svg|gif|webp)(?:[?#]|$)/i.test(url))return;
+    seen[url]=1;out.push(url);
   }
-  var patterns=[
-    /<iframe[^>]+src=["']([^"']+)["']/ig,
-    /["'](?:src|file|stream|video|hls|url|embed)["']\s*:\s*["']([^"']+)["']/ig,
-    /data-(?:src|url|file)=["']([^"']+)["']/ig,
-    /https?:\/\/[^"'\\\s<>]+/ig
-  ];
-  for(var i=0;i<patterns.length;i++){
-    var re=patterns[i], m;
-    while((m=re.exec(s))){
-      add(m[1] || m[0]);
-    }
-  }
-  if(baseUrl) add(baseUrl);
-  return out.slice(0, 8);
+  var frames=/<iframe\b([^>]*)>/gi;
+  while((m=frames.exec(source)))add(animeHtmlAttr(m[1],"src")||animeHtmlAttr(m[1],"data-src"));
+  var properties=/["'](?:src|file|stream|video|hls|url|embed)["']\s*:\s*["']([^"']+)["']/gi;
+  while((m=properties.exec(source)))add(m[1]);
+  var attrs=/<[a-z][^>]*\bdata-(?:src|url|file)\s*=\s*(?:"[^"]*"|'[^']*')[^>]*>/gi;
+  while((m=attrs.exec(source)))add(animeHtmlAttr(m[0],"data-src")||animeHtmlAttr(m[0],"data-url")||animeHtmlAttr(m[0],"data-file"));
+  var redirects=/window\.location(?:\.href)?\s*=\s*["']([^"']+)["']/gi;
+  while((m=redirects.exec(source)))add(m[1]);
+  return out.slice(0,8);
 }
+
 function fetchAniworldUrlWithHeaders(url, referer){
   return fetchAnimePage(url).then(function(response){
     if(/^https:\/\/aniworld\.to\/r(?:\?|$)/i.test(String(url||"")) &&
@@ -18344,39 +18359,41 @@ function loadRemoteAnimeCatalogIntoView(){
     return rows;
   });
 }
-function resolveAniworldPlayableFromUrl(url, referer, depth, hoster){
-  depth=Number(depth||0);
-  if(!url || depth>3) return Promise.resolve(null);
-  var finalInput=normalizeAniworldEpisodeUrl(url);
-  if(isDirectPlayableAniworldUrl(finalInput)){
-    return Promise.resolve({ playable:finalInput, finalUrl:finalInput, hoster:hoster, depth:depth });
-  }
-  return fetchAniworldUrlWithHeaders(finalInput, referer).then(function(r){
-    var landed=normalizeAniworldEpisodeUrl(String(r.url||finalInput));
-    if(isDirectPlayableAniworldUrl(landed)){
-      return { playable:landed, finalUrl:landed, hoster:hoster, depth:depth };
-    }
-    return r.text().then(function(body){
-      if(/filemoon/i.test(String(hoster&&hoster.name||"")) && /<title[^>]*>Byse Frontend<\/title>/i.test(body)){throw new Error("Filemoon: dynamischer Byse-Webplayer; der Direkt-Resolver unterstuetzt dieses Format noch nicht");}
-      var playable=tryExtractPlayableUrlFromHosterHtml(body, landed || finalInput);
-      if(playable && isDirectPlayableAniworldUrl(playable)){
-        return { playable:playable, finalUrl:landed, hoster:hoster, depth:depth };
+function resolveAniworldPlayableFromUrl(url,referer,depth,hoster,visited){
+  depth=Number(depth||0);visited=visited||{};
+  if(!url || depth>3)return Promise.resolve(null);
+  var finalInput=resolveAnimeHosterResourceUrl(url,referer);
+  if(!finalInput || visited[finalInput])return Promise.resolve(null);
+  visited[finalInput]=true;
+  if(isDirectPlayableAniworldUrl(finalInput))return Promise.resolve({playable:finalInput,finalUrl:finalInput,hoster:hoster,depth:depth});
+  return fetchAniworldUrlWithHeaders(finalInput,referer).then(function(response){
+    var landed=resolveAnimeHosterResourceUrl(response.url||finalInput,finalInput);
+    if(isDirectPlayableAniworldUrl(landed))return {playable:landed,finalUrl:landed,hoster:hoster,depth:depth};
+    return response.text().then(function(body){
+      if(/filemoon|byse/i.test(String(hoster&&hoster.name||"")) && /<title[^>]*>\s*Byse Frontend\s*<\/title>/i.test(body)){
+        throw new Error("Filemoon/Byse: Dieser dynamische Webplayer wird vom Direkt-Resolver noch nicht unterstuetzt.");
       }
-      var nested=extractAniworldNestedCandidates(body, landed || finalInput);
-      if(!nested.length){
-        if(landed && landed!==finalInput) return { redirectUrl:landed, finalUrl:landed, hoster:hoster, depth:depth };
-        return null;
-      }
-      function next(ix){
-        if(ix>=nested.length) return Promise.resolve(landed && landed!==finalInput ? { redirectUrl:landed, finalUrl:landed, hoster:hoster, depth:depth } : null);
-        return resolveAniworldPlayableFromUrl(nested[ix], landed || referer || finalInput, depth+1, hoster).then(function(res){
-          return res || next(ix+1);
+      var playable=tryExtractPlayableUrlFromHosterHtml(body,landed||finalInput);
+      if(playable)return {playable:playable,finalUrl:landed,hoster:hoster,depth:depth};
+      var candidates=extractAniworldNestedCandidates(body,landed||finalInput);
+      var redirect=landed&&landed!==finalInput ? {redirectUrl:landed,finalUrl:landed,hoster:hoster,depth:depth} : null;
+      var firstError=null;
+      function next(index){
+        if(index>=candidates.length){
+          if(firstError)throw firstError;
+          return Promise.resolve(redirect);
+        }
+        return resolveAniworldPlayableFromUrl(candidates[index],landed||referer||finalInput,depth+1,hoster,visited).then(function(result){
+          if(result&&result.playable)return result;
+          if(result&&result.redirectUrl&&!redirect)redirect=result;
+          return next(index+1);
+        },function(error){
+          if(!firstError)firstError=error;
+          return next(index+1);
         });
       }
       return next(0);
     });
-  }).catch(function(){
-    return null;
   });
 }
 
@@ -18431,14 +18448,14 @@ function mergeAniworldSeasonData(existingSeasons, parsedSeasons, preferredSeason
     var epsSeen={};
     for(var z=0;z<target.episodes.length;z++){
       var prev=target.episodes[z]||{};
-      epsSeen[String(prev.episode_num||0)+"|"+String(prev.url||"")]=1;
+      epsSeen[String(prev.episode_num||0)+"|"+String(animeEpisodeKey(prev)||prev.url||"")]=z+1;
     }
     for(var e=0;e<eps.length;e++){
       var ep=eps[e]||{};
-      var epKey=String(ep.episode_num||0)+"|"+String(ep.url||"");
-      if(epsSeen[epKey]) continue;
-      epsSeen[epKey]=1;
+      var epKey=String(ep.episode_num||0)+"|"+String(animeEpisodeKey(ep)||ep.url||"");
+      if(epsSeen[epKey]){target.episodes[epsSeen[epKey]-1]=Object.assign({},target.episodes[epsSeen[epKey]-1],ep);continue;}
       target.episodes.push(ep);
+      epsSeen[epKey]=target.episodes.length;
     }
     target.episodes.sort(function(a,b){
       var ae=Number(a.episode_num||0), be=Number(b.episode_num||0);
@@ -18908,6 +18925,7 @@ function loadAnimeHostersFromEpisodePage(ep,episodeUrl,requestId){
 }
 
 function openAniworldHosterMenuForEpisode(ep){
+  if(showAnimeUnavailableEpisode(ep))return;
   var episodeUrl=normalizeAniworldEpisodeUrl(ep&&ep.url||"");
   if(!episodeUrl){if($("info-box"))$("info-box").innerText="Anime-Link fehlt";return;}
   var requestId=++animeHosterMenuRequestSeq;
@@ -20328,7 +20346,7 @@ function hasAnimeNewEpisodes(item){
   return Object.keys(pending).some(function(url){return !isSeriesSeen({url:url});});
 }
 function realAnimeSeasonEpisodes(season){
-  return (season&&Array.isArray(season.episodes) ? season.episodes : []).filter(function(ep){return !!animeEpisodeKey(ep);});
+  return (season&&Array.isArray(season.episodes) ? season.episodes : []).filter(function(ep){return ep.available!==false && !!animeEpisodeKey(ep);});
 }
 function recordAnimeSeasonEpisodes(series,seasons){
   var root=animeCatalogKey(typeof series==="string" ? series : series&&series.url);
@@ -20949,9 +20967,9 @@ function renderSeriesPicker(){
       ep.seasonNumber=String((season && (season.number||season.season_number||season.season)) || (seriesPickerSeasonIdx+1));
       ep.episode_num=epNum;
       var isSeenEpisode=isSeriesSeen(ep);
-      var episodeClass='anime-structure-chip'+(isSeenEpisode?' seen':'');
+      var episodeClass='anime-structure-chip'+(isSeenEpisode?' seen':'')+(ep.available===false?' upcoming':'');
       if(seriesPickerArea==="episodes" && e===seriesPickerEpisodeIdx) episodeClass+=' focused';
-      episodeHtml += '<div class="'+episodeClass+'" data-series-episode-idx="'+e+'">'+(isSeenEpisode?'✓ ':'')+esc(epNum)+'</div>';
+      episodeHtml += '<div class="'+episodeClass+'" data-series-episode-idx="'+e+'" aria-disabled="'+(ep.available===false?'true':'false')+'" title="'+esc(ep.releaseHint||"")+'">'+esc(epNum)+(ep.available===false?' Demnächst':'')+'</div>';
     }
     if(!visible.length){
       if(seasonLoadStatus==="loading"){
@@ -21204,6 +21222,7 @@ function renderVodGrid(){
 }
 
 function playSeriesEpisode(ep){
+  if(showAnimeUnavailableEpisode(ep))return;
   if(vodMode==="filmo"){
     if(!ep || !ep.url){
       if($("info-box")) $("info-box").innerText="Hoster-Link fehlt";
