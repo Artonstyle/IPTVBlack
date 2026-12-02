@@ -2626,6 +2626,16 @@
       line-height:1.45;
       order:3;
     }
+    .series-detail-favorite{
+      order:4;align-self:flex-start;align-items:center;justify-content:center;
+      min-height:52px;padding:12px 24px;border:2px solid rgba(255,255,255,.35);
+      border-radius:12px;background:rgba(20,30,48,.94);color:#fff;
+      font:inherit;font-size:21px;font-weight:800;cursor:pointer;
+    }
+    .series-detail-favorite.saved{border-color:#3ecf8e;}
+    .series-detail-favorite.focused,.series-detail-favorite:focus{
+      outline:3px solid #00d9ff;outline-offset:3px;background:#123d59;
+    }
     .series-detail-desc{order:2}
     .series-meta-table{
       width:100%;
@@ -5401,6 +5411,7 @@
                 <div id="series-detail-title" class="series-detail-title">Serie</div>
                 <div id="series-detail-meta" class="series-detail-meta">-</div>
                 <div id="series-detail-desc" class="series-detail-desc">-</div>
+                <button type="button" id="series-detail-favorite" class="series-detail-favorite" aria-pressed="false" style="display:none">+ Zu Favoriten</button>
               </div>
               <div class="series-detail-right">
                 <div class="series-detail-poster"><img id="series-detail-poster" src="" alt="" /></div>
@@ -11355,7 +11366,7 @@ function exitFullscreen(){
       seriesPickerArea=String(fullscreenReturnSeriesState.pickerArea||"episodes");
       seriesDescExpanded=!!fullscreenReturnSeriesState.descExpanded;
       seriesPickerSeasonLoadState=fullscreenReturnSeriesState.seasonLoadState || {};
-      if(area==="seriesDesc" || area==="seriesSeasons" || area==="seriesEpisodes"){
+      if(area==="seriesDesc" || area==="seriesSeasons" || area==="seriesEpisodes" || area==="seriesFavorite"){
         renderSeriesPicker();
       }
     }
@@ -19732,8 +19743,7 @@ function getVodFavoritesCountInCurrentMode(){
   var n=0;
   for(var i=0;i<vodItems.length;i++){
     var it=vodItems[i];
-    var key=(it.type==="movie") ? ("m:"+it.url) : ("s:"+it.id);
-    if(vodFavs.indexOf(key)>-1) n++;
+    if(isVodItemFavorite(it)) n++;
   }
   return n;
 }
@@ -19888,8 +19898,7 @@ function vodItemsForSelectedCat(){
     out=vodItems.slice();
   }else if(sel==="Favoriten"){
     out=vodItems.filter(function(it){
-      if(it.type==="movie") return vodFavs.indexOf("m:"+it.url)>-1;
-      return vodFavs.indexOf("s:"+it.id)>-1;
+      return isVodItemFavorite(it);
     });
   }else if(sel==="Beliebte Anime" && vodMode==="anime"){
     out=getPopularAnimeItems();
@@ -19921,14 +19930,67 @@ function getFilmoSearchItems(){
     return String(it && it.title || "").toLocaleLowerCase().indexOf(query)>-1;
   });
 }
+function getVodFavoriteKeys(item){
+  if(!item)return [];
+  var legacy=item.type==="movie" ? "m:"+item.url : "s:"+item.id;
+  if(vodMode==="anime" && /^https?:\/\/(?:www\.)?aniworld\.to\/anime\//i.test(String(item.url||""))){
+    return ["anime:"+animeCatalogKey(item.url),legacy];
+  }
+  return [legacy];
+}
+function isVodItemFavorite(item){
+  return getVodFavoriteKeys(item).some(function(key){return vodFavs.indexOf(key)>=0;});
+}
+function toggleVodItemFavorite(item){
+  if(!item)return false;
+  var keys=getVodFavoriteKeys(item),saved=isVodItemFavorite(item);
+  var next=vodFavs.filter(function(key){return keys.indexOf(key)<0;});
+  if(!saved)next.push(keys[0]);
+  try{localStorage.setItem("iptv_vod_favs",JSON.stringify(next));}
+  catch(error){if($("info-box"))$("info-box").innerText="Favoriten konnten nicht gespeichert werden.";return false;}
+  vodFavs=next;
+  return true;
+}
+function renderSeriesFavoriteButton(){
+  var button=$("series-detail-favorite");
+  if(!button)return;
+  var show=vodMode==="anime" && !!seriesPickerItem;
+  button.style.display=show ? "inline-flex" : "none";
+  if(!show)return;
+  var saved=isVodItemFavorite(seriesPickerItem);
+  button.innerText=saved ? "✓ Aus Favoriten entfernen" : "+ Zu Favoriten";
+  button.setAttribute("aria-pressed",saved ? "true" : "false");
+  button.classList.toggle("saved",saved);
+  button.classList.toggle("focused",area==="seriesFavorite");
+  if(area!=="seriesFavorite" && document.activeElement===button)button.blur();
+}
+function toggleSeriesDetailFavorite(){
+  if(vodMode!=="anime" || !seriesPickerItem)return;
+  toggleVodItemFavorite(seriesPickerItem);
+  buildVodCatList();
+  renderSeriesFavoriteButton();
+  updateUI();
+}
+function handleSeriesFavoriteKey(k,canExpandDesc){
+  if(vodMode!=="anime")return false;
+  if(area==="seriesFavorite"){
+    if(k===KEY.ENTER){toggleSeriesDetailFavorite();return true;}
+    if(k===KEY.UP && canExpandDesc){seriesPickerArea="desc";area="seriesDesc";}
+    else if(k===KEY.DOWN || k===KEY.RIGHT){seriesPickerArea="seasons";area="seriesSeasons";}
+    renderSeriesPicker();updateUI();return true;
+  }
+  if((area==="seriesSeasons" && k===KEY.UP) || (area==="seriesDesc" && k===KEY.DOWN)){
+    seriesPickerArea="favorite";area="seriesFavorite";
+    renderSeriesPicker();updateUI();return true;
+  }
+  return false;
+}
 function vodToggleFav(){
   var items=getVodVisibleItems();
   var it=items[vodItemIdx];
   if(!it) return;
-  var key=(it.type==="movie") ? ("m:"+it.url) : ("s:"+it.id);
-  var ix=vodFavs.indexOf(key);
-  if(ix>-1) vodFavs.splice(ix,1); else vodFavs.push(key);
-  localStorage.setItem("iptv_vod_favs", JSON.stringify(vodFavs));
+  toggleVodItemFavorite(it);
+  buildVodCatList();
   if(getVodSelectedCat()==="Favoriten"){
     vodItemIdx=0;
     renderVodGrid();
@@ -20295,6 +20357,7 @@ function closeSeriesPicker(){
   $("series-detail").classList.remove("active");
   $("vod-grid").classList.remove("series-hidden");
   $("vod-mid-title-text").innerText=(vodMode==="series") ? "Serien" : ((vodMode==="anime") ? "Anime" : "Filme");
+  if(vodMode==="anime"){buildVodCatList();renderVodGrid();}
 }
 function playSeriesEpisodeLegacy(ep){
   if(vodMode==="filmo"){
@@ -20369,6 +20432,16 @@ function openSeriesEpisodeMenu(seasonKey){
   openEditMenu("seriesEpisodes");
 }
 function bindSeriesPickerPointerControls(){
+  var favorite=$("series-detail-favorite");
+  if(favorite&&!favorite.__seriesFavoriteBound){
+    favorite.__seriesFavoriteBound=true;
+    favorite.addEventListener("click",function(event){
+      event.preventDefault();
+      if(vodMode!=="anime")return;
+      seriesPickerArea="favorite";area="seriesFavorite";
+      toggleSeriesDetailFavorite();
+    });
+  }
   function closestIndex(target,root,attribute){
     while(target&&target!==root){
       if(target.getAttribute){var value=target.getAttribute(attribute);if(value!==null)return Number(value);}
@@ -20466,11 +20539,13 @@ function renderSeriesPicker(){
       (needsDescExpand?'<div class="series-desc-more">'+(seriesDescExpanded?'Weniger anzeigen':'Mehr anzeigen')+'</div>':'')+
     '</div>';
   $("series-detail-headline").innerText=season ? (season.label+" - Episoden") : "Staffeln & Episoden";
-  $("series-detail-pagehint").innerText = (seriesPickerArea==="episodes")
+  $("series-detail-pagehint").innerText = (vodMode==="anime" && seriesPickerArea==="favorite")
+    ? "OK = Favorit hinzufuegen/entfernen | Hoch = Beschreibung | Runter = Staffeln | Back = Zurueck"
+    : (seriesPickerArea==="episodes")
     ? "Links/Rechts = Episoden | Hoch = Staffeln | OK = Abspielen | Back = Zurueck"
     : (seriesPickerArea==="desc" && needsDescExpand)
-      ? "OK = Mehr anzeigen | Runter = Staffeln | Back = Zurueck"
-      : "Links/Rechts = Staffel | Hoch = Beschreibung | Runter/OK = Episoden | Back = Zurueck";
+      ? (vodMode==="anime" ? "OK = Mehr anzeigen | Runter = Favoriten | Back = Zurueck" : "OK = Mehr anzeigen | Runter = Staffeln | Back = Zurueck")
+      : (vodMode==="anime" ? "Links/Rechts = Staffel | Hoch = Favoriten | Runter/OK = Episoden | Back = Zurueck" : "Links/Rechts = Staffel | Hoch = Beschreibung | Runter/OK = Episoden | Back = Zurueck");
 
   var diagHint=renderAniworldDiagLine();
   if(diagHint && $("series-detail-pagehint")){
@@ -20597,6 +20672,7 @@ function renderSeriesPicker(){
     episodeHtml += '<div class="series-episode-page">Seite '+String(seriesPickerEpisodePage+1)+' / '+String(Math.max(1,Math.ceil(allEpisodes.length/SERIES_EPISODE_PAGE_SIZE)))+'</div>';
   }
   $("series-episode-list").innerHTML=episodeHtml;
+  renderSeriesFavoriteButton();
   bindSeriesPickerPointerControls();
 }
 function openSeriesPicker(item){
@@ -22144,6 +22220,7 @@ function runUpdateUI(){
         while(overlays.length) overlays[0].parentNode.removeChild(overlays[0]);
       }
     }
+    renderSeriesFavoriteButton();
     var seasonChips=$("series-season-row") ? $("series-season-row").getElementsByClassName("series-season-chip") : [];
     for(var sc=0;sc<seasonChips.length;sc++){
       seasonChips[sc].classList.toggle("active", sc===seriesPickerSeasonIdx);
@@ -23667,7 +23744,7 @@ if(tabIdx===7) epgSrcPage=0;
     // Quick fav on 0
     if(k===48 && area==="vodGrid"){ vodToggleFav(); return; }
 
-    if(area==="seriesDesc" || area==="seriesSeasons" || area==="seriesEpisodes"){
+    if(area==="seriesDesc" || area==="seriesSeasons" || area==="seriesEpisodes" || area==="seriesFavorite"){
       var curSeason=getSeriesCurrentSeason();
       var allEpisodes=curSeason && Array.isArray(curSeason.episodes) ? curSeason.episodes : [];
       var visibleEpisodes=getSeriesVisibleEpisodes();
@@ -23675,6 +23752,7 @@ if(tabIdx===7) epgSrcPage=0;
       var descInfo=(seriesPickerItem && seriesPickerItem.info) ? seriesPickerItem.info : {};
       var descValueNav=String(descInfo.plot||descInfo.description||"").trim();
       var canExpandDesc=descValueNav.length>240;
+      if(handleSeriesFavoriteKey(k,canExpandDesc)){e.preventDefault();return;}
 
       if(area==="seriesDesc"){
         if(k===KEY.ENTER && canExpandDesc){
