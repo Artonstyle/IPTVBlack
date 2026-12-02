@@ -9425,46 +9425,72 @@ function setAvplayHoleMode(on){
   try{ document.body.classList.toggle("avplay-on", !!on); }catch(ex){}
   try{ document.body.classList.toggle("mini-player", !!on && !isFullscreen); }catch(ex2){}
 }
-function syncVideoSize(){
-  if(!canUseAvplay()) return;
+function setStableTvListHtml(id,html){
+  var el=$(id);
+  if(!el)return;
+  var cached=el.__stableTvList;
+  if(cached && cached.html===html && cached.first===el.firstChild &&
+     cached.last===el.lastChild && cached.count===el.childNodes.length)return;
+  el.innerHTML=html;
+  el.__stableTvList={html:html,first:el.firstChild,last:el.lastChild,count:el.childNodes.length};
+}
+function setUiClassIfChanged(el,name,enabled){
+  if(el && el.classList.contains(name)!==!!enabled)el.classList.toggle(name,!!enabled);
+}
+function setUiTextIfChanged(el,text){
+  if(el && el.textContent!==text)el.textContent=text;
+}
+var lastAvplayGeometryKey="";
+function invalidateAvplayGeometry(){
+  lastAvplayGeometryKey="";
+}
+function applyStableAvplayGeometry(x,y,w,h,force){
+  if(!canUseAvplay())return false;
+  x=Math.max(0,Math.floor(x));y=Math.max(0,Math.floor(y));
+  w=Math.max(1,Math.floor(w));h=Math.max(1,Math.floor(h));
+  var key=[x,y,w,h,"PLAYER_DISPLAY_MODE_LETTER_BOX"].join("|");
+  if(!force && key===lastAvplayGeometryKey)return false;
+  try{
+    webapis.avplay.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
+    webapis.avplay.setDisplayRect(x,y,w,h);
+    lastAvplayGeometryKey=key;
+    return true;
+  }catch(error){invalidateAvplayGeometry();return false;}
+}
+function syncVideoSize(force){
+  if(!canUseAvplay())return;
   try{
     var miniEl=document.querySelector(".mini-player-container");
-    var visible=!!(
-      miniEl &&
-      miniEl.getBoundingClientRect &&
-      miniEl.getBoundingClientRect().width>0 &&
-      miniEl.getBoundingClientRect().height>0 &&
-      !isFullscreen
-    );
+    var rect=miniEl&&miniEl.getBoundingClientRect ? miniEl.getBoundingClientRect() : null;
+    var visible=!!(rect && rect.width>0 && rect.height>0 && !isFullscreen);
     if(visible){
-      try{ miniEl.style.background="transparent"; miniEl.style.backgroundColor="transparent"; }catch(exBg){}
-      var rect=miniEl.getBoundingClientRect();
-      var x=AVPLAY_MINI_RECT.x, y=AVPLAY_MINI_RECT.y, w=AVPLAY_MINI_RECT.w, h=AVPLAY_MINI_RECT.h;
-      webapis.avplay.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
-      webapis.avplay.setDisplayRect(x, y, w, h);
-      try{ liveDbg("AV rect mini="+x+","+y+","+w+","+h+" dom="+Math.floor(rect.left||0)+","+Math.floor(rect.top||0)+","+Math.floor(rect.width||1)+","+Math.floor(rect.height||1)); }catch(exDbg){}
+      if(miniEl.style.background!=="transparent")miniEl.style.background="transparent";
+      if(miniEl.style.backgroundColor!=="transparent")miniEl.style.backgroundColor="transparent";
+      var r=AVPLAY_MINI_RECT;
+      if(applyStableAvplayGeometry(r.x,r.y,r.w,r.h,force)){
+        try{liveDbg("AV rect mini="+r.x+","+r.y+","+r.w+","+r.h);}catch(exDbg){}
+      }
       return;
     }
-    webapis.avplay.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
-    webapis.avplay.setDisplayRect(0, 0, 1920, 1080);
-  }catch(e){}
+    applyStableAvplayGeometry(0,0,1920,1080,force);
+  }catch(error){}
 }
+
 function setVideoToElement(elementId){
-  if(!canUseAvplay()) return;
+  if(!canUseAvplay())return;
+  // The mini player has one authoritative rectangle, also during fullscreen exit.
+  if(elementId==="video-box" && !isFullscreen){syncVideoSize();return;}
   try{
     var el=document.getElementById(elementId);
-    if(!el) return;
-    try{ el.style.background="transparent"; el.style.backgroundColor="transparent"; }catch(exBg){}
+    if(!el)return;
     var rect=el.getBoundingClientRect();
-    webapis.avplay.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
-    webapis.avplay.setDisplayRect(
-      Math.floor(rect.left||0),
-      Math.floor(rect.top||0),
-      Math.floor(rect.width||1),
-      Math.floor(rect.height||1)
-    );
-  }catch(e){}
+    if(!(rect.width>0 && rect.height>0))return;
+    if(el.style.background!=="transparent")el.style.background="transparent";
+    if(el.style.backgroundColor!=="transparent")el.style.backgroundColor="transparent";
+    applyStableAvplayGeometry(rect.left||0,rect.top||0,rect.width,rect.height);
+  }catch(error){}
 }
+
 function applyPlayerGeometry(){
   syncVideoSize();
 }
@@ -9631,6 +9657,7 @@ function startDoodstreamPlayback(url){
   note(stage);
   if(!canUseAvplay()){fail(new Error("Samsung AVPlay ist nicht verfuegbar"));return;}
   try{
+    invalidateAvplayGeometry();
     webapis.avplay.open(url);
     applyAvplayXtreamMode(url);
     webapis.avplay.setListener({
@@ -9661,6 +9688,7 @@ function startDoodstreamPlayback(url){
 
 
 function avplayStop(){
+  invalidateAvplayGeometry();
   cancelDoodstreamPlayback();
 
   clearAvplayRectKick();
@@ -9708,6 +9736,7 @@ function avplayPlay(url, onFail){
     showMiniLoad("Lade Stream...", null, "Stream noch nicht bereit");
     avplayStop();
     showMiniLoad("Lade Stream...", null, "Stream noch nicht bereit");
+    invalidateAvplayGeometry();
     webapis.avplay.open(url);
     applyAvplayXtreamMode(url);
     webapis.avplay.setListener({
@@ -9727,7 +9756,7 @@ function avplayPlay(url, onFail){
         try{ document.body.classList.add("avplay-on"); }catch(ex){}
         setAvplayDisplayRect();
         webapis.avplay.play();
-        syncVideoSize();
+        syncVideoSize(true);
         kickAvplayDisplayRectBurst();
         startAvplayFreezeWatchdog(avplayUrl);
         setTimeout(function(){
@@ -11395,7 +11424,7 @@ function enterFullscreen(){
   setFsHamburgerFocus(false);
   closeFsQuickMenu();
   syncFullscreenDisplayRect();
-  try{ webapis.avplay.setDisplayRect(0, 0, 1920, 1080); }catch(exRectFs){}
+  // syncFullscreenDisplayRect already applies the fullscreen rectangle.
   showInfobar();
 }
 function exitFullscreen(){
@@ -12792,7 +12821,7 @@ function renderCategoriesPage(){
     if(!String(liveLabel||"").replace(/\s+/g," ").trim()) continue;
     html+='<div class="cat-entry" data-idx="'+i+'">'+renderCategoryLine(liveLabel, i+1, categoriesModel[i])+'</div>';
   }
-  $("cat-list").innerHTML=html || '<div style="padding:18px;color:rgba(255,255,255,.6);font-weight:900">Keine Kategorien</div>';
+  setStableTvListHtml("cat-list",html || '<div style="padding:18px;color:rgba(255,255,255,.6);font-weight:900">Keine Kategorien</div>');
   if(tvCountryBrowseMode && $("tv-cat-title")) $("tv-cat-title").innerText="Laender";
 }
 function renderCategoryLine(label, num, cat){
@@ -12832,10 +12861,10 @@ function renderChannelsPage(){
 
   if(profileMode){
     renderTvCatHeader();
-    $("tv-chan-title").innerText="Listen";
+    setUiTextIfChanged($("tv-chan-title"),"Listen");
   }else if(!isSportMenu()){
     renderTvCatHeader();
-    $("tv-chan-title").innerText="Sender";
+    setUiTextIfChanged($("tv-chan-title"),"Sender");
   }
 
 
@@ -12872,7 +12901,7 @@ function renderChannelsPage(){
               '</div>';
     }
   }
-  $("chan-list").innerHTML=html || '<div style="padding:18px;color:rgba(255,255,255,.6);font-weight:900">'+(profileMode?'Keine Playlisten':'Keine Sender')+'</div>';
+  setStableTvListHtml("chan-list",html || '<div style="padding:18px;color:rgba(255,255,255,.6);font-weight:900">'+(profileMode?'Keine Playlisten':'Keine Sender')+'</div>');
 
   if(digitBuf) applyTypingPreview();
 }
@@ -12951,7 +12980,7 @@ function renderSportLists(){
     if(!cats[i] || !String(cats[i].label||"").replace(/\s+/g," ").trim()) continue;
     html+='<div class="cat-entry" data-idx="'+i+'">'+renderCategoryLine(cats[i].label, i+1)+'</div>';
   }
-  $("cat-list").innerHTML=html;
+  setStableTvListHtml("cat-list",html);
 
   var startC = chanPage * PAGE_SIZE;
   var endC = Math.min(sportCur.length, startC + PAGE_SIZE);
@@ -12971,7 +13000,7 @@ function renderSportLists(){
             '<span class="star">&#9733;</span>'+
           '</div>';
   }
-  $("chan-list").innerHTML=ch || '<div style="padding:18px;color:rgba(255,255,255,.6);font-weight:900">Keine Sender</div>';
+  setStableTvListHtml("chan-list",ch || '<div style="padding:18px;color:rgba(255,255,255,.6);font-weight:900">Keine Sender</div>');
 
   $("tv-cat-title").innerText = "Laender";
   $("tv-chan-title").innerText = "Sport Sender";
@@ -22475,45 +22504,48 @@ function runUpdateUI(){
 
   if(!isSportMenu()){
     renderTvCatHeader();
-    $("tv-chan-title").innerText="Sender";
+    setUiTextIfChanged($("tv-chan-title"),"Sender");
   }
 
   if($("tv-view").style.display==="flex"){
     var cats=$("cat-list").getElementsByClassName("cat-entry");
     for(var c=0;c<cats.length;c++){
-      cats[c].classList.remove("focused");
-      cats[c].classList.remove("selected");
-      cats[c].classList.remove("moving");
-      cats[c].classList.remove("moving-white");
+      
+      
+      
+      
 
       var abs = parseInt(cats[c].getAttribute("data-idx")||"-1",10);
       if(abs<0) continue;
 
       if(isSportMenu()){
-        cats[c].classList.toggle("focused", area==="cats" && abs===sportCatIdx);
-        cats[c].classList.toggle("moving", moveModeActive && moveDragActive && moveModeContext==="sportCats" && abs===sportCatIdx);
-        cats[c].classList.toggle("moving-white", moveModeActive && moveDragActive && moveModeContext==="sportCats" && abs===sportCatIdx);
+        setUiClassIfChanged(cats[c],"selected",false);
+        setUiClassIfChanged(cats[c],"pending-add",false);
+        setUiClassIfChanged(cats[c],"focused", area==="cats" && abs===sportCatIdx);
+        setUiClassIfChanged(cats[c],"moving", moveModeActive && moveDragActive && moveModeContext==="sportCats" && abs===sportCatIdx);
+        setUiClassIfChanged(cats[c],"moving-white", moveModeActive && moveDragActive && moveModeContext==="sportCats" && abs===sportCatIdx);
       }else{
-        cats[c].classList.toggle("focused", area==="cats" && !catHeaderFocus && abs===catIdx);
-        cats[c].classList.toggle("moving", moveModeActive && moveDragActive && moveModeContext==="cats" && abs===catIdx);
-        cats[c].classList.toggle("selected", (abs===selectedCatIdx && area!=="cats"));
-        cats[c].classList.toggle("pending-add", String((categoriesModel[abs]&&categoriesModel[abs].key)||"")===String(pendingNewTvCategoryKey||""));
+        setUiClassIfChanged(cats[c],"moving-white",false);
+        setUiClassIfChanged(cats[c],"focused", area==="cats" && !catHeaderFocus && abs===catIdx);
+        setUiClassIfChanged(cats[c],"moving", moveModeActive && moveDragActive && moveModeContext==="cats" && abs===catIdx);
+        setUiClassIfChanged(cats[c],"selected", (abs===selectedCatIdx && area!=="cats"));
+        setUiClassIfChanged(cats[c],"pending-add", String((categoriesModel[abs]&&categoriesModel[abs].key)||"")===String(pendingNewTvCategoryKey||""));
       }
     }
 
     var chans=$("chan-list").getElementsByClassName("chan-entry");
     for(var d=0;d<chans.length;d++){
-      chans[d].classList.remove("focused");
-      chans[d].classList.remove("moving");
+      
+      
       var abs2=parseInt(chans[d].getAttribute("data-abs")||"-1",10);
       if(abs2<0) continue;
 
       if(isSportMenu()){
-        chans[d].classList.toggle("focused", area==="chans" && abs2===sportChanIdx);
-        chans[d].classList.toggle("moving", moveModeActive && moveDragActive && moveModeContext==="sportChans" && abs2===sportChanIdx);
+        setUiClassIfChanged(chans[d],"focused", area==="chans" && abs2===sportChanIdx);
+        setUiClassIfChanged(chans[d],"moving", moveModeActive && moveDragActive && moveModeContext==="sportChans" && abs2===sportChanIdx);
       }else{
-        chans[d].classList.toggle("focused", area==="chans" && abs2===chanIdxAbs);
-        chans[d].classList.toggle("moving", moveModeActive && moveDragActive && moveModeContext==="chans" && abs2===chanIdxAbs);
+        setUiClassIfChanged(chans[d],"focused", area==="chans" && abs2===chanIdxAbs);
+        setUiClassIfChanged(chans[d],"moving", moveModeActive && moveDragActive && moveModeContext==="chans" && abs2===chanIdxAbs);
       }
     }
 
@@ -22532,7 +22564,7 @@ function runUpdateUI(){
         }else{
           fullCatLabel = String((categoriesModel[catIdx] && categoriesModel[catIdx].label) || "");
         }
-        if(fullCatLabel && $("info-box")) $("info-box").innerText = fullCatLabel;
+        if(fullCatLabel) setUiTextIfChanged($("info-box"),fullCatLabel);
       }catch(ex){}
     }
 
