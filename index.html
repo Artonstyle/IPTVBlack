@@ -16095,10 +16095,10 @@ function getAnimeCardTitleParts(it){
   if(sub && sub===main) sub="";
   return { main:main || "Ohne Titel", sub:sub };
 }
-function hydrateAnimePosterForItem(it){
+function hydrateAnimePosterForItem(it, force){
   if(vodMode!=="anime" || !it) return;
-  if(String(getVodPosterFallback(it)||"").trim()) return;
-  var targetUrl=normalizeAniworldEpisodeUrl(String(it.url||"").trim());
+  if(!force && String(getVodPosterFallback(it)||"").trim()) return;
+  var targetUrl=animeModernSeriesUrl(String(it.url||"").trim());
   if(!targetUrl) return;
   var stateKey=String(it.id || targetUrl);
   if(animePosterHydrateState[stateKey]) return;
@@ -16137,7 +16137,7 @@ function animeItemNeedsGenreHydration(it){
 function hydrateAnimeMetaForItem(it){
   if(vodMode!=="anime" || !it) return;
   if(!animeItemNeedsGenreHydration(it)) return;
-  var targetUrl=normalizeAniworldEpisodeUrl(String(it.url||"").trim());
+  var targetUrl=animeModernSeriesUrl(String(it.url||"").trim());
   if(!targetUrl) return;
   var stateKey=String(it.id || targetUrl);
   if(animeMetaHydrateState[stateKey]) return;
@@ -17407,7 +17407,7 @@ function buildScrapedAnimeSeasons(url, poster){
 }
 function parseAniworldSeasonsFromHtml(seriesUrl, html, poster){
   var s=String(html||"");
-  var baseUrl=normalizeAniworldEpisodeUrl(seriesUrl);
+  var baseUrl=animeModernSeriesUrl(seriesUrl);
   var bySeason={};
   var bySeasonSeen={};
   function addEpisode(seasonNum, episodeNum, episodeUrl, title, playMode){
@@ -17558,6 +17558,43 @@ function extractCompleteAniworldSeasonEpisodes(seasonUrl, html, poster){
     episodes:episodes
   }];
 }
+function animeHtmlAttr(attrs,name){
+  var m=String(attrs||"").match(new RegExp("(?:^|\\s)"+name+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))","i"));
+  return m?(m[1]!==undefined?m[1]:m[2]!==undefined?m[2]:m[3]):"";
+}
+function animeModernSeriesUrl(url){
+  return normalizeAniworldEpisodeUrl(url).replace("/anime/stream/","/anime/").replace(/\/staffel-\d+(?:\/episode-\d+)?(?:[/?#].*)?$/i,"").replace(/[?#].*$/,"").replace(/\/$/,"");
+}
+function getModernAnimeMeta(html){
+  var source=String(html||""), meta={},match;
+  var re=/<meta\b([^>]*)>/gi;
+  while((match=re.exec(source))){
+    var key=(animeHtmlAttr(match[1],"property")||animeHtmlAttr(match[1],"name")).toLowerCase();
+    if(key)meta[key]=stripHtmlText(animeHtmlAttr(match[1],"content"));
+  }
+  var poster="";
+  var imageRe=/<img\b([^>]*)>/gi;
+  while((match=imageRe.exec(source))){
+    var candidate=animeHtmlAttr(match[1],"data-src")||animeHtmlAttr(match[1],"src");
+    if(/\/media\/images\/(?:channel|poster)\//i.test(candidate)){poster=candidate;break;}
+  }
+  var genres=[],seen={};
+  var genreRe=/<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  while((match=genreRe.exec(source))){
+    if(!/\/genre\/[^/?#]+/i.test(animeHtmlAttr(match[1],"href")))continue;
+    var label=stripHtmlText(match[2]);if(label&&!seen[label]){seen[label]=1;genres.push(label);}
+  }
+  return {poster:normalizeAniworldEpisodeUrl(poster||meta["og:image"]||meta["twitter:image"]||""),description:meta["og:description"]||meta.description||"",genre:genres.join(", ")};
+}
+function onAnimePosterError(image){
+  image.style.visibility="hidden";
+  if(vodMode!=="anime")return;
+  var card=image.parentNode;
+  var index=Number(card&&card.getAttribute("data-idx"));
+  var item=getVodVisibleItems()[index];
+  if(item)hydrateAnimePosterForItem(item,true);
+}
+
 function extractAniworldSeriesMeta(html, fallbackPoster){
   var s=String(html||"");
   var desc=((s.match(/<p[^>]*data-full-description=["']([^"']+)["']/i)||[])[1]||"").trim();
@@ -17581,6 +17618,10 @@ function extractAniworldSeriesMeta(html, fallbackPoster){
       genre=genreBlock.replace(/<br\s*\/?>/gi,", ").replace(/<\/a>/gi,", ").replace(/<[^>]+>/g," ").replace(/\s*,\s*,+/g,", ").replace(/\s+/g," ").replace(/^,\s*|\s*,$/g,"").trim();
     }
   }
+  var modernMeta=getModernAnimeMeta(s);
+  if(!poster)poster=modernMeta.poster;
+  if(!desc)desc=modernMeta.description;
+  if(!genre)genre=modernMeta.genre;
   if(!poster) poster=String(fallbackPoster||"").trim();
   poster=normalizeAniworldEpisodeUrl(poster);
   return {
@@ -18082,7 +18123,7 @@ function getAniworldSeasonFetchUrl(season, item){
   if(isAniworldSeasonUrl(seasonUrl)) return seasonUrl;
   var baseUrl=normalizeAniworldEpisodeUrl(String((item && item.url) || "").trim());
   var seasonNum=Number((season && season.number) || 0) || 1;
-  if(baseUrl) return baseUrl.replace(/\/$/,"") + "/staffel-" + String(seasonNum);
+  if(baseUrl){baseUrl=animeModernSeriesUrl(baseUrl);return seasonNum===1?baseUrl:baseUrl+"/staffel-"+String(seasonNum);}
   return "";
 }
 function ensureAniworldSeasonLoaded(season){
@@ -19101,7 +19142,7 @@ function fetchAnimePage(pageUrl){
         text:function(){return Promise.resolve(body);},
         json:function(){return Promise.resolve().then(function(){return JSON.parse(body);});}});
     };
-    xhr.onerror=function(){reject(new Error("Anime Direkt: Netzwerk-/Browserfehler"));};
+    xhr.onerror=function(){reject(new Error("AniWorld-Abruf fehlgeschlagen: Netzwerk oder Browserzugriff (CORS). Es ist kein Anime-Backend konfiguriert."));};
     xhr.ontimeout=function(){reject(new Error("Anime Direkt: Zeitlimit nach 20 Sekunden"));};
     xhr.send();
   });
@@ -20060,6 +20101,7 @@ function playSeriesEpisodeLegacy(ep){
       var animePageUrl=normalizeAniworldEpisodeUrl(ep.url);
       if(isAniworldEpisodeUrl(animePageUrl)){ resolveAniworldEpisodeAndPlay(ep); return; }
       if(isAniworldSeasonUrl(animePageUrl)){ loadAniworldSeasonIntoPicker(animePageUrl); return; }
+      if(/^https:\/\/aniworld\.to\/anime\/(?:stream\/)?[^/?#]+\/?$/i.test(animePageUrl)){loadAniworldSeasonIntoPicker(animeModernSeriesUrl(animePageUrl));return;}
       if($("info-box")) $("info-box").innerText="AniWorld-Serienseite im TV deaktiviert";
       if($("series-detail-pagehint")) $("series-detail-pagehint").innerText="Direkte Navigation zur AniWorld-Serienseite ist auf dem TV deaktiviert, damit der Player nicht auf der Startseite landet.";
       return;
@@ -20073,6 +20115,7 @@ function playSeriesEpisodeLegacy(ep){
       var animePreviewUrl=normalizeAniworldEpisodeUrl(ep.url);
       if(isAniworldEpisodeUrl(animePreviewUrl)){ resolveAniworldEpisodeAndPlay(ep); return; }
       if(isAniworldSeasonUrl(animePreviewUrl)){ loadAniworldSeasonIntoPicker(animePreviewUrl); return; }
+      if(/^https:\/\/aniworld\.to\/anime\/(?:stream\/)?[^/?#]+\/?$/i.test(animePreviewUrl)){loadAniworldSeasonIntoPicker(animeModernSeriesUrl(animePreviewUrl));return;}
       if($("info-box")) $("info-box").innerText="AniWorld-Vorschau im TV deaktiviert";
       if($("series-detail-pagehint")) $("series-detail-pagehint").innerText="Diese AniWorld-Vorschau wird nicht im Browser geoeffnet. Bitte eine echte Episode oder Staffel waehlen.";
       return;
@@ -20470,7 +20513,7 @@ function renderVodGrid(){
     var titleParts=(vodMode==="anime") ? getAnimeCardTitleParts(it) : { main:String(it.title||"").trim(), sub:"" };
     var posterBase=String(getVodPosterFallback(it)||"").trim();
     var poster = posterBase || ((vodMode==="filmo") ? buildFilmoPosterDataUrl(String(it.title||"Filmo"), String(it.type||"movie")) : "");
-    var posterAttrs=(vodMode==="filmo")
+    var posterAttrs=(vodMode==="anime") ? ' onerror="this.onerror=null;onAnimePosterError(this);"' : (vodMode==="filmo")
       ? ' data-filmo-title="'+esc(String(it.title||"Filmo"))+'" onerror="this.onerror=null;this.src=buildFilmoPosterDataUrl(this.getAttribute(\'data-filmo-title\'),\'movie\');"'
       : ' onerror="this.onerror=null;this.src=\'https://aniworld.to/public/img/home/serien-ansehen.png\';"';
     var imageNetworkAttrs=(vodMode==="anime") ? ' referrerpolicy="no-referrer"' : (vodMode==="filmo") ? "" : ' referrerpolicy="no-referrer" crossorigin="anonymous"';
