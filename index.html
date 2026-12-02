@@ -8708,7 +8708,7 @@ function openEditMenu(context){
   }
 
   editMenuActive=true;
-  if(card && editContext!=="profileDelete" && editContext!=="deleteConfirm") card.classList.add("plain-mode");
+  if(card && editContext!=="profileDelete" && editContext!=="deleteConfirm" && editContext!=="animeHosters") card.classList.add("plain-mode");
   $("edit-modal").classList.add("active");
   renderEditMenu();
   if(editContext==="profileDelete" || editContext==="deleteConfirm"){
@@ -18528,7 +18528,11 @@ function loadAnimeHostersFromEpisodePage(ep,episodeUrl,requestId){
   }).then(function(html){
     setAniworldDiag("episode-html",{episodeHtmlBytes:String(html||"").length});
     var hosters=parseAniworldHostersFromHtml(html);
-    if(!hosters.length)throw new Error("Keine Hoster-Links in der Episodenseite erkannt. Die Seite kann blockiert sein oder ein weiteres neues Format verwenden.");
+    if(!hosters.length){
+      var pageTitle=stripHtmlText((String(html||"").match(/<title[^>]*>([\s\S]*?)<\/title>/i)||[])[1]||"").slice(0,100);
+      var markedLinks=(String(html||"").match(/data-link-target|data-hoster-link|\/redirect\//gi)||[]).length;
+      throw new Error("Keine Hoster erkannt. Antwort: "+String(html||"").length+" Zeichen, "+markedLinks+" Anbieter-Markierungen. Seitentitel: "+(pageTitle||"nicht vorhanden"));
+    }
     var items=hosters.map(function(hoster,index){
       return {idx:index,label:getAniworldHosterSafeLabel(hoster),disabled:!isAniworldAppSafeHoster(hoster),hoster:hoster};
     });
