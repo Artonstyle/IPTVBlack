@@ -17280,53 +17280,25 @@ function buildDenseAnimeEpisodeRange(seasonNum, maxEpisode, seasonUrl, poster){
   }
   return out;
 }
-function normalizeAnimeSeasonsDense(seasons, baseSeriesUrl, poster){
-  var src=Array.isArray(seasons) ? seasons.slice() : [];
-  if(!src.length) return [];
-  var maxSeason=1;
-  var seasonMap={};
-  for(var i=0;i<src.length;i++){
-    var season=src[i]||{};
-    var seasonNum=Number(season.number||season.season_number||season.season||0) || 0;
-    if(seasonNum<1){
-      var keyMatch=String(season.key||"").match(/^s(\d+)$/i);
-      seasonNum=keyMatch ? Number(keyMatch[1]||0) : (i+1);
-    }
-    if(seasonNum>maxSeason) maxSeason=seasonNum;
-    seasonMap[seasonNum]=season;
-  }
-  var out=[];
-  for(var sn=1; sn<=maxSeason; sn++){
-    var sourceSeason=seasonMap[sn]||{};
-    var seasonUrl=normalizeAniworldEpisodeUrl(String(sourceSeason.season_url || sourceSeason.url || "").trim());
-    if(!seasonUrl && baseSeriesUrl){
-      seasonUrl=normalizeAniworldEpisodeUrl(String(baseSeriesUrl||"").replace(/\/$/,"") + "/staffel-" + String(sn));
-    }
-    var sourceEpisodes=Array.isArray(sourceSeason.episodes) ? sourceSeason.episodes.slice() : [];
-    sourceEpisodes.sort(function(a,b){
-      return Number((a&&a.episode_num)||0)-Number((b&&b.episode_num)||0);
+function normalizeAnimeSeasonsDense(seasons,baseSeriesUrl,poster){
+  var source=Array.isArray(seasons)?seasons:[],out=[];
+  for(var i=0;i<source.length;i++){
+    var season=source[i]||{},number=Number(season.number||season.season_number||season.season||0)||Number((String(season.key||"").match(/^s(\d+)$/i)||[])[1])||(i+1);
+    var root=animeModernSeriesUrl(baseSeriesUrl||season.season_url||season.url||"");
+    var seasonUrl=normalizeAniworldEpisodeUrl(season.season_url||season.url||root+(number===1?"":"/staffel-"+number));
+    var episodes=[],seen={};
+    (Array.isArray(season.episodes)?season.episodes:[]).forEach(function(ep){
+      var url=normalizeAniworldEpisodeUrl(ep.url||"");
+      if(!url||seen[url])return;
+      seen[url]=1;
+      var match=url.match(/\/episode-(\d+)(?:[/?#]|$)/i);
+      var epNumber=Number(ep.episode_num||(ep.raw&&(ep.raw.episode_num||ep.raw.episode_number))||(match&&match[1])||0);
+      episodes.push(Object.assign({},ep,{url:url,thumb:ep.thumb||poster,episode_num:epNumber,raw:Object.assign({},ep.raw||{},{episode_num:epNumber})}));
     });
-    var maxEpisode=0;
-    for(var ei=0; ei<sourceEpisodes.length; ei++){
-      maxEpisode=Math.max(maxEpisode, Number((sourceEpisodes[ei] && sourceEpisodes[ei].episode_num) || 0));
-    }
-    var seasonEpisodes=maxEpisode>0 ? buildDenseAnimeEpisodeRange(sn, maxEpisode, seasonUrl, poster) : [{
-      title:"Staffel "+String(sn)+" oeffnen",
-      thumb:poster,
-      url:seasonUrl,
-      playMode:"webpage",
-      episode_num:0,
-      raw:{episode_num:0}
-    }];
-    out.push({
-      key:"s"+String(sn),
-      label:"Staffel "+String(sn),
-      number:sn,
-      season_url:seasonUrl,
-      episodes:seasonEpisodes
-    });
+    episodes.sort(function(a,b){return Number(a.episode_num)-Number(b.episode_num);});
+    out.push({key:season.key||"s"+number,label:season.label||"Staffel "+number,number:number,season_url:seasonUrl,episodes:episodes});
   }
-  return out;
+  return out.sort(function(a,b){return a.number-b.number;});
 }
 var SCRAPED_ANIME_EPISODES_RAW={
   "that-time-i-got-reincarnated-as-a-slime":[[4,16,"https://aniworld.to/anime/stream/that-time-i-got-reincarnated-as-a-slime/staffel-4/episode-16"],[4,18,"https://aniworld.to/anime/stream/that-time-i-got-reincarnated-as-a-slime/staffel-4/episode-18"]],
@@ -17432,13 +17404,13 @@ function parseAniworldSeasonsFromHtml(seriesUrl, html, poster){
     });
   }
 
-  var directEpisodeRe=/href=["']([^"']*\/staffel-(\d+)\/episode-(\d+)(?:[^"']*)?)["']/ig;
+  var directEpisodeRe=/(?:href|data-href|data-url)\s*=\s*["']([^"']*\/staffel-(\d+)\/episode-(\d+)(?:[^"']*)?)["']/ig;
   var m;
   while((m=directEpisodeRe.exec(s))){
     addEpisode(Number(m[2]||1), Number(m[3]||1), m[1], "Episode "+String(Number(m[3]||1)), "preview");
   }
 
-  var seasonOnlyRe=/href=["']([^"']*\/staffel-(\d+)(?:\/?[^"']*)?)["']/ig;
+  var seasonOnlyRe=/(?:href|data-href|data-url)\s*=\s*["']([^"']*\/staffel-(\d+)(?:\/?[^"']*)?)["']/ig;
   while((m=seasonOnlyRe.exec(s))){
     var seasonUrl=normalizeAniworldEpisodeUrl(m[1]);
     var seasonNum=Number(m[2]||1);
@@ -17450,7 +17422,7 @@ function parseAniworldSeasonsFromHtml(seriesUrl, html, poster){
   var navMatch=s.match(/<div[^>]*class=["'][^"']*hosterSiteDirectNav[^"']*["'][^>]*>[\s\S]*?<ul>([\s\S]*?)<\/ul>/i);
   if(navMatch && navMatch[1]){
     var navHtml=String(navMatch[1]||"");
-    var navRe=/<a[^>]*href=["']([^"']+)["'][^>]*title=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/ig;
+    var navRe=/<a[^>]*(?:href|data-href|data-url)\s*=\s*["']([^"']+)["'][^>]*title=["']([^"']*)["'][^>]*>([\s\S]*?)<\/a>/ig;
     while((m=navRe.exec(navHtml))){
       var seasonHref=normalizeAniworldEpisodeUrl(m[1]);
       var seasonLabel=String(m[2] || m[3] || "").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
@@ -17469,7 +17441,7 @@ function parseAniworldSeasonsFromHtml(seriesUrl, html, poster){
   var episodeTableMatch=s.match(/<table[^>]*class=["'][^"']*seasonEpisodesList[^"']*["'][^>]*>([\s\S]*?)<\/table>/i);
   if(episodeTableMatch && episodeTableMatch[1]){
     var rowHtml=String(episodeTableMatch[1]||"");
-    var rowRe=/<tr[^>]*data-episode-season-id=["']?(\d+)[^>]*>[\s\S]*?<a[^>]*href=["']([^"']+)["'][^>]*>[\s\S]*?(?:<strong>(.*?)<\/strong>)?[\s\S]*?(?:<span>(.*?)<\/span>)?[\s\S]*?<\/tr>/ig;
+    var rowRe=/<tr[^>]*data-episode-season-id=["']?(\d+)[^>]*>[\s\S]*?<a[^>]*(?:href|data-href|data-url)\s*=\s*["']([^"']+)["'][^>]*>[\s\S]*?(?:<strong>(.*?)<\/strong>)?[\s\S]*?(?:<span>(.*?)<\/span>)?[\s\S]*?<\/tr>/ig;
     while((m=rowRe.exec(rowHtml))){
       var epNum=Number(m[1]||0);
       var epHref=normalizeAniworldEpisodeUrl(m[2]);
@@ -17521,7 +17493,7 @@ function extractCompleteAniworldSeasonEpisodes(seasonUrl, html, poster){
   var s=String(html||"");
   var seen={};
   var episodes=[];
-  var re=/href=["']([^"']*\/staffel-(\d+)\/episode-(\d+)(?:[^"']*)?)["']/ig;
+  var re=/(?:href|data-href|data-url)\s*=\s*["']([^"']*\/staffel-(\d+)\/episode-(\d+)(?:[^"']*)?)["']/ig;
   var m;
   while((m=re.exec(s))){
     var seasonNum=Number(m[2]||0);
@@ -18368,6 +18340,7 @@ function loadAniworldSeasonIntoPicker(targetUrl){
   if(!finalUrl) return;
   var loadKey="url:"+String(finalUrl||"");
   seriesPickerSeasonLoadState[loadKey]="loading";
+  markAniworldSeasonLoadState(finalUrl,"loading");
   setAniworldDiag("season-fetch", { note:String(finalUrl||"") });
   showMiniLoad("AniWorld", 32, "Lese Staffel");
   fetchAnimePage(finalUrl).then(function(r){
@@ -18379,7 +18352,7 @@ function loadAniworldSeasonIntoPicker(targetUrl){
     if(Array.isArray(directSeasonParsed) && directSeasonParsed.length){
       parsed=directSeasonParsed;
     }
-    var wantedSeason=aniworldSeasonNumberFromUrl(finalUrl);
+    var wantedSeason=aniworldSeasonNumberFromUrl(finalUrl)||1;
     var detectedSeasons=Array.isArray(parsed) ? parsed.length : 0;
     var detectedEpisodes=0;
     if(Array.isArray(parsed)){
@@ -18402,10 +18375,12 @@ function loadAniworldSeasonIntoPicker(targetUrl){
         }
       }
       seriesPickerSeasonLoadState[loadKey]="done";
+      markAniworldSeasonLoadState(finalUrl,"done");
       openSeriesEpisodeMenu(String((seriesPickerSeasons[seriesPickerSeasonIdx] && seriesPickerSeasons[seriesPickerSeasonIdx].key) || "s1"));
       if($("info-box")) $("info-box").innerText="AniWorld Staffel geladen: "+String(wantedSeason || (seriesPickerSeasonIdx+1));
     }else{
       seriesPickerSeasonLoadState[loadKey]="empty";
+      markAniworldSeasonLoadState(finalUrl,"empty");
       setAniworldDiag("season-empty", { note:"0 Episoden in Staffelantwort" });
       if($("info-box")) $("info-box").innerText="AniWorld: keine Episoden in dieser Staffel gefunden";
     }
@@ -18414,6 +18389,7 @@ function loadAniworldSeasonIntoPicker(targetUrl){
     updateUI();
   }).catch(function(err){
     seriesPickerSeasonLoadState[loadKey]="error";
+      markAniworldSeasonLoadState(finalUrl,"error");
     hideMiniLoad(250);
     setAniworldDiag("season-error", { note:String(err && err.message || err) });
     if($("info-box")) $("info-box").innerText="AniWorld-Staffel blockiert: "+String(err && err.message || err);
@@ -20039,7 +20015,10 @@ function getSeriesVisibleEpisodes(){
     var animeVisible=eps.filter(function(ep){
       return Number(((ep&&ep.raw&&(ep.raw.episode_num||ep.raw.episode_number)) || (ep&&ep.episode_num) || 0))>0;
     });
-    if(!animeVisible.length) ensureAniworldSeasonLoaded(season);
+    if(!animeVisible.length){
+      var state=String(seriesPickerSeasonLoadState[String(season&&(season.key||season.season_url||season.url)||"")]||"");
+      if(state!=="error"&&state!=="empty")ensureAniworldSeasonLoaded(season);
+    }
     return animeVisible;
   }
   var maxPage=Math.max(0, Math.ceil(eps.length/SERIES_EPISODE_PAGE_SIZE)-1);
@@ -20151,6 +20130,48 @@ function openSeriesEpisodeMenu(seasonKey){
   }
   openEditMenu("seriesEpisodes");
 }
+function bindSeriesPickerPointerControls(){
+  function closestIndex(target,root,attribute){
+    while(target&&target!==root){
+      if(target.getAttribute){var value=target.getAttribute(attribute);if(value!==null)return Number(value);}
+      target=target.parentNode;
+    }
+    return -1;
+  }
+  var episodes=$("series-episode-list"),seasons=$("series-season-row");
+  if(episodes&&!episodes.__seriesPointerBound){
+    episodes.__seriesPointerBound=true;
+    episodes.addEventListener("click",function(event){
+      var index=closestIndex(event.target,episodes,"data-series-episode-idx");
+      var visible=getSeriesVisibleEpisodes();
+      if(index<0||index>=visible.length)return;
+      event.preventDefault();
+      seriesPickerEpisodeIdx=index;seriesPickerArea="episodes";area="seriesEpisodes";
+      updateUI();playSeriesEpisode(visible[index]);
+    });
+  }
+  if(seasons&&!seasons.__seriesPointerBound){
+    seasons.__seriesPointerBound=true;
+    seasons.addEventListener("click",function(event){
+      var index=closestIndex(event.target,seasons,"data-series-season-idx");
+      if(index<0||index>=seriesPickerSeasons.length)return;
+      event.preventDefault();
+      seriesPickerSeasonIdx=index;seriesPickerEpisodeIdx=0;seriesPickerEpisodePage=0;
+      seriesPickerArea="episodes";area="seriesEpisodes";
+      if(vodMode==="anime")ensureAniworldSeasonLoaded(getSeriesCurrentSeason());
+      renderSeriesPicker();updateUI();
+    });
+  }
+}
+function markAniworldSeasonLoadState(targetUrl,state){
+  var wanted=aniworldSeasonNumberFromUrl(targetUrl)||1;
+  seriesPickerSeasonLoadState["url:"+targetUrl]=state;
+  for(var i=0;i<seriesPickerSeasons.length;i++){
+    var season=seriesPickerSeasons[i]||{};
+    if(Number(season.number||1)===wanted)seriesPickerSeasonLoadState[String(season.key||"s"+wanted)]=state;
+  }
+}
+
 function renderSeriesPicker(){
   var detail=$("series-detail");
   var grid=$("vod-grid");
@@ -20304,7 +20325,7 @@ function renderSeriesPicker(){
         episodeHtml += '<div class="anime-structure-chip placeholder focused">LAEDT...</div>';
         if($("series-detail-pagehint")) $("series-detail-pagehint").innerText="Staffel wird geladen... bitte kurz warten";
       }else{
-        episodeHtml += '<div class="anime-structure-chip placeholder focused">Keine Episoden</div>';
+        episodeHtml += '<div class="anime-structure-chip placeholder focused">'+(seasonLoadStatus==="error"?'Ladefehler':'Keine Episoden')+'</div>';
       }
     }
     episodeHtml+='</div></div>';
@@ -20338,6 +20359,7 @@ function renderSeriesPicker(){
     episodeHtml += '<div class="series-episode-page">Seite '+String(seriesPickerEpisodePage+1)+' / '+String(Math.max(1,Math.ceil(allEpisodes.length/SERIES_EPISODE_PAGE_SIZE)))+'</div>';
   }
   $("series-episode-list").innerHTML=episodeHtml;
+  bindSeriesPickerPointerControls();
 }
 function openSeriesPicker(item){
   if(item && vodMode==="filmo"){
@@ -20556,6 +20578,7 @@ function playSeriesEpisode(ep){
       var animePageUrl=normalizeAniworldEpisodeUrl(ep.url);
       if(isAniworldEpisodeUrl(animePageUrl)){ openAniworldHosterMenuForEpisode(ep); return; }
       if(isAniworldSeasonUrl(animePageUrl)){ loadAniworldSeasonIntoPicker(animePageUrl); return; }
+      if(/^https:\/\/aniworld\.to\/anime\/(?:stream\/)?[^/?#]+\/?$/i.test(animePageUrl)){loadAniworldSeasonIntoPicker(animeModernSeriesUrl(animePageUrl));return;}
       if($("info-box")) $("info-box").innerText="AniWorld-Serienseite im TV deaktiviert";
       if($("series-detail-pagehint")) $("series-detail-pagehint").innerText="Direkte Navigation zur AniWorld-Serienseite ist auf dem TV deaktiviert, damit der Player nicht auf der Startseite landet.";
       return;
@@ -20569,6 +20592,7 @@ function playSeriesEpisode(ep){
       var animePreviewUrl=normalizeAniworldEpisodeUrl(ep.url);
       if(isAniworldEpisodeUrl(animePreviewUrl)){ openAniworldHosterMenuForEpisode(ep); return; }
       if(isAniworldSeasonUrl(animePreviewUrl)){ loadAniworldSeasonIntoPicker(animePreviewUrl); return; }
+      if(/^https:\/\/aniworld\.to\/anime\/(?:stream\/)?[^/?#]+\/?$/i.test(animePreviewUrl)){loadAniworldSeasonIntoPicker(animeModernSeriesUrl(animePreviewUrl));return;}
       if($("info-box")) $("info-box").innerText="AniWorld-Vorschau im TV deaktiviert";
       if($("series-detail-pagehint")) $("series-detail-pagehint").innerText="Diese AniWorld-Vorschau wird nicht im Browser geoeffnet. Bitte eine echte Episode oder Staffel waehlen.";
       return;
