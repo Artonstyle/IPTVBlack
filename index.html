@@ -4238,6 +4238,25 @@
       font-size:20px;font-weight:900;
       display:flex;justify-content:space-between;
     }
+    #edit-modal .edit-card.anime-hoster-menu{
+      box-sizing:border-box;max-height:calc(100vh - 40px);
+      display:flex;flex-direction:column;overflow:hidden;padding:20px;
+    }
+    #edit-modal .anime-hoster-menu .edit-title{font-size:28px;line-height:1.15;}
+    #edit-modal .anime-hoster-menu .edit-sub{max-height:18vh;overflow-y:auto;font-size:18px;}
+    #edit-modal .anime-hoster-menu .edit-title,
+    #edit-modal .anime-hoster-menu .edit-sub,
+    #edit-modal .anime-hoster-menu .edit-help{flex:0 0 auto;}
+    #edit-modal .anime-hoster-menu #edit-options{
+      flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;
+      padding:4px 8px 8px 4px;-webkit-overflow-scrolling:touch;touch-action:pan-y;
+    }
+    #edit-modal .anime-hoster-menu .edit-opt{
+      flex:0 0 auto;overflow-wrap:break-word;font-size:24px;padding:14px 16px;
+    }
+    #edit-modal .anime-hoster-menu .edit-help{
+      flex-wrap:wrap;font-size:16px;
+    }
     .edit-card.plain-mode .edit-sub,
     .edit-card.plain-mode .edit-help{display:none}
     .edit-card.plain-mode #edit-options{margin-top:8px}
@@ -8518,6 +8537,7 @@ function getFocusedTvElement(){
   return document.querySelector(".cat-entry.focused") || document.querySelector(".chan-entry.focused");
 }
 function placeEditModalNearSelection(){
+  if(editContext==="animeHosters"){centerEditModal();scrollAnimeHosterMenuToSelection();return;}
   var modal=$("edit-modal");
   if(!modal) return;
   var card=modal.querySelector(".edit-card");
@@ -8561,7 +8581,17 @@ function centerEditModal(){
   card.style.left=Math.max(20, Math.round((vw-cw)/2))+"px";
   card.style.top=Math.max(20, Math.round((vh-ch)/2))+"px";
 }
+function scrollAnimeHosterMenuToSelection(){
+  if(!editMenuActive || editContext!=="animeHosters")return;
+  var list=$("edit-options");
+  var focused=list&&list.querySelector('.edit-opt[data-idx="'+editMenuIdx+'"]');
+  if(!focused)return;
+  var viewport=list.getBoundingClientRect(),row=focused.getBoundingClientRect();
+  if(row.top<viewport.top+4)list.scrollTop-=viewport.top+4-row.top;
+  else if(row.bottom>viewport.bottom-4)list.scrollTop+=row.bottom-viewport.bottom+4;
+}
 function renderEditMenu(){
+  var oldScroll=$("edit-options") ? $("edit-options").scrollTop : 0;
   var html="";
   for(var i=0;i<editMenuItems.length;i++){
     var it=editMenuItems[i];
@@ -8590,6 +8620,15 @@ function renderEditMenu(){
       }
       return true;
     }
+    if(editContext==="animeHosters"){
+      // A regular click supports touch scrolling without activating a row at touch-down.
+      opts.onclick=activateFromEvent;
+      opts.onpointerup=null;opts.onmousedown=null;opts.ontouchend=null;
+      opts.scrollTop=oldScroll;
+      scrollAnimeHosterMenuToSelection();
+      setTimeout(scrollAnimeHosterMenuToSelection,0);
+      return;
+    }
     opts.onclick=activateFromEvent;
     opts.onpointerup=activateFromEvent;
     opts.onmousedown=activateFromEvent;
@@ -8616,7 +8655,14 @@ function openEditMenu(context){
   editMenuIdx=0;
   var modal=$("edit-modal");
   var card=modal ? modal.querySelector(".edit-card") : null;
-  if(card) card.classList.remove("plain-mode");
+  if(card){
+    var wasAnimeHosterMenu=card.classList.contains("anime-hoster-menu");
+    card.classList.remove("plain-mode");
+    card.classList.toggle("anime-hoster-menu",editContext==="animeHosters");
+    if(editContext==="animeHosters"){
+      card.style.width=Math.max(120,Math.min(760,(window.innerWidth||1920)-40))+"px";
+    }else if(wasAnimeHosterMenu){card.style.width="";}
+  }
 
   if(editContext==="cats"){
     var cat = categoriesModel[catIdx] || null;
@@ -8754,6 +8800,7 @@ function closeEditMenu(){
   if(card){
     card.style.width="";
     card.classList.remove("plain-mode");
+    card.classList.remove("anime-hoster-menu");
   }
   $("edit-modal").classList.remove("active");
 }
@@ -18826,9 +18873,13 @@ function getAniworldHosterSafeLabel(hoster){
 }
 function showAnimeHosterMenuState(status,items,requestId){
   if(requestId!==animeHosterMenuRequestSeq||vodMode!=="anime"||!editMenuActive||editContext!=="animeHosters")return;
+  var selectedAction=editMenuItems[editMenuIdx] && editMenuItems[editMenuIdx].id;
   animeHosterMenuStatus=String(status||"");
   animeHosterMenuItems=items||[];
   openEditMenu("animeHosters");
+  for(var i=0;i<editMenuItems.length;i++){
+    if(editMenuItems[i].id===selectedAction){editMenuIdx=i;renderEditMenu();break;}
+  }
 }
 function loadAnimeHostersFromEpisodePage(ep,episodeUrl,requestId){
   return fetchAnimePage(episodeUrl).then(function(response){
