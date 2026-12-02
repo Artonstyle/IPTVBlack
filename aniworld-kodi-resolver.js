@@ -91,37 +91,51 @@ async function fetchText(url, opts = {}) {
 }
 
 function parseAniworldCatalogFromHtml(html, pageUrl) {
-  const out = [];
-  const seen = new Set();
-  const source = String(html || "");
-  const anchorRe = /<a\b([^>]*?)href="([^"]*\/anime\/stream\/[^"]+)"([^>]*)>([\s\S]*?)<\/a>/gi;
-  let match;
-  while ((match = anchorRe.exec(source))) {
-    const beforeAttrs = String(match[1] || "");
-    const href = normalizeUrl(match[2] || "");
-    const afterAttrs = String(match[3] || "");
-    const inner = String(match[4] || "");
-    if (!href) continue;
-    const title =
-      stripTags(inner)
-        .replace(/\s*alle folgen ansehen\s*$/i, "")
-        .trim() ||
-      stripTags((beforeAttrs + " " + afterAttrs).match(/\btitle="([^"]+)"/i)?.[1] || "");
-    if (!title) continue;
-    const imgMatch = (beforeAttrs + " " + inner + " " + afterAttrs).match(
-      /<img[^>]+src="([^"]+)"/i
-    );
-    const poster = imgMatch ? normalizeUrl(imgMatch[1]) : "";
-    const genreMatch = source
-      .slice(Math.max(0, match.index - 260), Math.min(source.length, match.index + inner.length + 260))
-      .match(/<h3[^>]*>\s*([^<]{2,80})\s*<\/h3>/i);
-    const genre = genreMatch ? stripTags(genreMatch[1]) : "";
-    const key = href.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push([title, href, poster, genre]);
+  var rows=[], seen={};
+  function clean(value) {
+    return String(value||"").replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,"").replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi,"").replace(/<[^>]*>/g," ")
+      .replace(/&#x([0-9a-f]+);/gi,function(_,n){return String.fromCharCode(parseInt(n,16));}).replace(/&#(\d+);/g,function(_,n){return String.fromCharCode(Number(n));})
+      .replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&nbsp;/g," ").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/\s+/g," ").trim();
   }
-  return out;
+  function absolute(value) {
+    var url=clean(value);
+    if(url.indexOf("//")===0)return "https:"+url;
+    if(url.charAt(0)==="/")return "https://aniworld.to"+url;
+    return url;
+  }
+  function attr(text, name) {
+    var re=new RegExp("(?:^|\\s)"+name+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))","i");
+    var m=String(text||"").match(re);
+    return m?(m[1]!==undefined?m[1]:m[2]!==undefined?m[2]:m[3]):"";
+  }
+  function imageSource(attrs) {
+    var set=attr(attrs,"data-srcset")||attr(attrs,"srcset");
+    var candidates=[attr(attrs,"data-src"),attr(attrs,"data-lazy-src"),attr(attrs,"src"),set.split(",")[0].trim().split(/\s+/)[0]];
+    for(var i=0;i<candidates.length;i++){
+      var url=absolute(candidates[i]);
+      if(/^https?:\/\/[^/@\s]+(?:\/|$)/i.test(url)&&!/\/(?:german|english|japanese)(?:-[a-z]+)?\.svg(?:\?|$)/i.test(url))return url;
+    }
+    return "";
+  }
+  var re=/<a\b([^>]*)>([\s\S]*?)<\/a>/gi, match;
+  while((match=re.exec(String(html||"")))){
+    var attrs=match[1], inner=match[2];
+    var url=absolute(attr(attrs,"href")).replace(/[?#].*$/,"").replace(/\/+$/,"").replace(/^https?:\/\/(?:www\.)?aniworld\.to\//i,"https://aniworld.to/");
+    var route=url.match(/^https:\/\/aniworld\.to\/anime\/(?:stream\/)?([^/]+)$/i);
+    if(!route||/^(?:stream|suche|search|genres?|beliebt|popular)$/i.test(route[1]))continue;
+    var imageAttrs=(inner.match(/<img\b([^>]*)>/i)||[])[1]||"";
+    var title=clean(attr(attrs,"data-title")||attr(attrs,"title")||attr(imageAttrs,"alt")||inner).replace(/\s*alle folgen ansehen\s*$/i,"").trim();
+    if(!title)continue;
+    var poster=imageSource(imageAttrs),genre=clean(attr(attrs,"data-genre")||attr(attrs,"data-genres"));
+    var key=url.replace("/anime/stream/","/anime/").toLowerCase();
+    if(Object.prototype.hasOwnProperty.call(seen,key)){
+      var previous=rows[seen[key]];
+      if(poster&&!previous[2])previous[2]=poster;
+      if(genre&&!previous[3])previous[3]=genre;
+      if(url.indexOf("/anime/stream/")<0)previous[1]=url;
+    }else{seen[key]=rows.length;rows.push([title,url,poster,genre]);}
+  }
+  return rows;
 }
 
 function escapeRegex(value) {
@@ -166,124 +180,49 @@ function parseGenrePageCount(html, slug) {
 }
 
 function parseAnimeEntriesFromHtml(html) {
-  const out = [];
-  const seen = new Set();
-  const source = String(html || "");
-  const anchorRe = /<a\b([^>]*?)href="([^"]*\/anime\/stream\/[^"]+)"([^>]*)>([\s\S]*?)<\/a>/gi;
-  let match;
-  while ((match = anchorRe.exec(source))) {
-    const beforeAttrs = String(match[1] || "");
-    const href = normalizeUrl(match[2] || "");
-    const afterAttrs = String(match[3] || "");
-    const inner = String(match[4] || "");
-    if (!href) continue;
-    const title =
-      stripTags(inner)
-        .replace(/\s*alle folgen ansehen\s*$/i, "")
-        .trim() ||
-      stripTags((beforeAttrs + " " + afterAttrs).match(/\btitle="([^"]+)"/i)?.[1] || "");
-    if (!title) continue;
-    const key = href.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const imgMatch = (beforeAttrs + " " + inner + " " + afterAttrs).match(/<img[^>]+src="([^"]+)"/i);
-    out.push({
-      title,
-      href,
-      poster: imgMatch ? normalizeUrl(imgMatch[1]) : ""
-    });
-  }
-  return out;
+  return parseAniworldCatalogFromHtml(html).map(function(row) {
+    return {title:row[0],href:row[1],poster:row[2]};
+  });
 }
 
 let genreCatalogCache = null;
 let genreCatalogPromise = null;
 
 async function fetchAnimeCatalog() {
-  if (genreCatalogCache) return genreCatalogCache;
+  if (genreCatalogCache && Date.now() - genreCatalogCache.cachedAt < 10 * 60 * 1000) return genreCatalogCache;
   if (genreCatalogPromise) return genreCatalogPromise;
-
   genreCatalogPromise = (async () => {
-    const homeUrl = "https://aniworld.to/";
-    const { text: homeHtml, response: homeResponse } = await fetchText(homeUrl, { referer: homeUrl });
-    const genres = parseGenreDirectory(homeHtml);
-    const diagnostics = {
-      upstreamStatus: homeResponse.status,
-      finalUrl: homeResponse.url || homeUrl,
-      contentType: homeResponse.headers.get("content-type") || "",
-      htmlBytes: Buffer.byteLength(homeHtml, "utf8"),
-      pageTitle: stripTags((homeHtml.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "").slice(0, 160),
-      genreLinkCount: (homeHtml.match(/\/genre\//gi) || []).length,
-      animeLinkCount: (homeHtml.match(/\/anime\/stream\//gi) || []).length
-    };
-    if (!genres.length) {
-      return {
-        ok: false,
-        error: "Keine Genres auf der abgerufenen Startseite erkannt. Antwort und Parser muessen anhand der Diagnose geprueft werden.",
-        sourceUrl: homeUrl, count: 0, genreCount: 0, genreCounts: {}, items: [], diagnostics
-      };
-    }
-    const animeMap = new Map();
+    const sourceUrl = "https://aniworld.to/animes";
+    const {text: html, response} = await fetchText(sourceUrl, {referer: "https://aniworld.to/"});
+    const items = parseAniworldCatalogFromHtml(html, response.url || sourceUrl)
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]), "de"));
     const genreCounts = {};
-
-    for (const genre of genres) {
-      const firstPageUrl = genre.url;
-      const { text: firstHtml, response } = await fetchText(firstPageUrl, { referer: homeUrl });
-      const pageCount = parseGenrePageCount(firstHtml, genre.slug);
-      const pages = [{ html: firstHtml, url: response && response.url ? response.url : firstPageUrl }];
-
-      for (let page = 2; page <= pageCount; page++) {
-        const pageUrl = `${genre.url}/${page}`;
-        const { text: pageHtml, response: pageResponse } = await fetchText(pageUrl, { referer: genre.url });
-        pages.push({ html: pageHtml, url: pageResponse && pageResponse.url ? pageResponse.url : pageUrl });
-      }
-
-      for (const page of pages) {
-        const entries = parseAnimeEntriesFromHtml(page.html);
-        for (const entry of entries) {
-          const key = String(entry.href || "").toLowerCase();
-          if (!key) continue;
-          if (!animeMap.has(key)) {
-            animeMap.set(key, {
-              title: entry.title,
-              href: entry.href,
-              poster: entry.poster || "",
-              genres: new Set()
-            });
-          }
-          const item = animeMap.get(key);
-          if (!item.poster && entry.poster) item.poster = entry.poster;
-          item.genres.add(genre.label);
-          genreCounts[genre.label] = (genreCounts[genre.label] || 0) + 1;
-        }
+    for (const item of items) {
+      for (const genre of String(item[3] || "").split(",").map(value => value.trim()).filter(Boolean)) {
+        genreCounts[genre] = (genreCounts[genre] || 0) + 1;
       }
     }
-
-    const items = Array.from(animeMap.values())
-      .map((item) => [
-        item.title,
-        item.href,
-        item.poster,
-        Array.from(item.genres).sort((a, b) => a.localeCompare(b, "de")).join(", ")
-      ])
-      .sort((a, b) => String(a[0] || "").localeCompare(String(b[0] || ""), "de"));
-
     const result = {
       ok: items.length > 0,
-      sourceUrl: homeUrl,
+      sourceUrl,
       count: items.length,
-      genreCount: genres.length,
+      genreCount: Object.keys(genreCounts).length,
       genreCounts,
-      diagnostics,
-      error: items.length ? "" : "Genres erkannt, aber keine Anime-Eintraege gefunden.",
-      items
+      items,
+      diagnostics: {
+        upstreamStatus: response.status,
+        finalUrl: response.url || sourceUrl,
+        contentType: response.headers.get("content-type") || "",
+        htmlBytes: Buffer.byteLength(html, "utf8"),
+        pageTitle: stripTags((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1] || "").slice(0,160),
+        animeLinkCount: items.length
+      },
+      error: items.length ? "" : "Keine Serienlinks im aktuellen AniWorld-Verzeichnis erkannt. Die Quelle hat möglicherweise ihre Seitenstruktur erneut geändert.",
+      cachedAt: Date.now()
     };
     if (result.ok) genreCatalogCache = result;
     return result;
-  })().finally(() => {
-    genreCatalogPromise = null;
-  });
-
+  })().finally(() => { genreCatalogPromise = null; });
   return genreCatalogPromise;
 }
 
