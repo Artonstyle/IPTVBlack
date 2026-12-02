@@ -247,9 +247,9 @@ function parseAniworldHosterEntries(html){
     var m=String(text||"").match(new RegExp("(?:^|\\s)"+name+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))","i"));
     return m?(m[1]!==undefined?m[1]:m[2]!==undefined?m[2]:m[3]):"";
   }
-  function clean(text){return String(text||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/\s+/g," ").trim();}
+  function clean(text){return String(text||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#x([0-9a-f]+);/gi,function(_,n){return String.fromCharCode(parseInt(n,16));}).replace(/&#([0-9]+);/g,function(_,n){return String.fromCharCode(Number(n));}).replace(/\s+/g," ").trim();}
   function add(attrs,body){
-    var target=attr(attrs,"data-link-target")||attr(attrs,"data-hoster-link")||attr(attrs,"href");
+    var target=attr(attrs,"data-play-url")||attr(attrs,"data-link-target")||attr(attrs,"data-hoster-link")||attr(attrs,"href");
     if(!target)return;
     target=clean(target);
     if(!/^https?:\/\//i.test(target)&&target.charAt(0)!=="/")return;
@@ -257,20 +257,20 @@ function parseAniworldHosterEntries(html){
     if(!/^https?:\/\/[^/@\s]+(?:\/|$)/i.test(target))return;
     var heading=(body.match(/<h[234]\b[^>]*>([\s\S]*?)<\/h[234]>/i)||[])[1];
     var image=(body.match(/<img\b([^>]*)>/i)||[])[1]||"";
-    var name=clean(attr(attrs,"data-hoster-name")||heading||attr(image,"alt")||attr(attrs,"title")||body);
+    var name=clean(attr(attrs,"data-provider-name")||attr(attrs,"data-hoster-name")||heading||attr(image,"alt")||attr(attrs,"title")||body);
     if(!name)return;
     // A real target is required; labels alone never create a provider.
-    var lang=attr(attrs,"data-lang-key")||attr(attrs,"data-language-key")||attr(attrs,"data-language")||"";
+    var lang=attr(attrs,"data-language-id")||attr(attrs,"data-lang-key")||attr(attrs,"data-language-key")||attr(attrs,"data-language")||"";
     var id=attr(attrs,"id"),idMatch=id.match(/^episodeLink(.+)$/);
     if(/https:\/\/aniworld\.to\/dl\/2010/.test(target)&&idMatch)target=target.replace("/dl/2010","/redirect/"+idMatch[1]);
     var key=target+"|"+name+"|"+lang;if(seen[key])return;seen[key]=1;
     out.push({name:name,languageKey:String(lang),url:target});
   }
-  var re=/<([a-z][\w-]*)\b([^>]*(?:data-link-target|data-hoster-link)\s*=[^>]*)>([\s\S]*?)<\/\1>/gi,match;
+  var re=/<([a-z][\w-]*)\b([^>]*(?:data-play-url|data-link-target|data-hoster-link)\s*=[^>]*)>([\s\S]*?)<\/\1>/gi,match;
   while((match=re.exec(source)))add(match[2],match[3]);
   var anchor=/<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
   while((match=anchor.exec(source))){
-    if(/^(?:https:\/\/aniworld\.to)?\/redirect\/[^/?#]+/i.test(attr(match[1],"href")))add(match[1],match[2]);
+    if(/^(?:https:\/\/aniworld\.to)?\/(?:redirect\/[^/?#]+|r\?[^#]+)/i.test(attr(match[1],"href")))add(match[1],match[2]);
   }
   return out;
 }
@@ -286,6 +286,9 @@ async function resolveAniworldRedirect(url) {
   });
   const location = response.headers.get("location");
   if (location) return normalizeUrl(location);
+  if (/^https:\/\/aniworld\.to\/r(?:\?|$)/i.test(requestUrl)) {
+    throw new Error("AniWorld hat die Anbieter-Weiterleitung nicht freigegeben. Möglicherweise ist eine Bestätigung auf der Quellseite erforderlich.");
+  }
   const metaMatch = text.match(/(?:href|url)=["']?(https?:\/\/[^"'\s>]+)/i);
   return metaMatch ? normalizeUrl(metaMatch[1]) : "";
 }
@@ -439,6 +442,7 @@ function languageLabel(languageKey) {
   if (key === "1") return "Deutsch";
   if (key === "2") return "Japanisch + EN Untertitel";
   if (key === "3") return "Japanisch + DE Untertitel";
+  if (key === "4") return "Englisch";
   return "Unbekannt";
 }
 
@@ -477,7 +481,7 @@ async function resolveSelectedHoster(episodeUrl, hosterUrl, hosterName) {
     return { ok: false, error: "episodeUrl or hosterUrl missing" };
   }
 
-  const redirectUrl = selectedUrl.includes("/redirect/")
+  const redirectUrl = (selectedUrl.includes("/redirect/") || /^https:\/\/aniworld\.to\/r(?:\?|$)/i.test(selectedUrl))
     ? await resolveAniworldRedirect(selectedUrl)
     : selectedUrl;
   const playableUrl = await resolveHosterUrl(redirectUrl || selectedUrl);
@@ -522,7 +526,7 @@ async function resolveEpisode(episodeUrl) {
 
   for (const hoster of hosters) {
     try {
-      const redirectUrl = hoster.url.includes("/redirect/")
+      const redirectUrl = (hoster.url.includes("/redirect/") || /^https:\/\/aniworld\.to\/r(?:\?|$)/i.test(hoster.url))
         ? await resolveAniworldRedirect(hoster.url)
         : hoster.url;
       const playableUrl = await resolveHosterUrl(redirectUrl || hoster.url);
