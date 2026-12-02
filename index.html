@@ -2245,6 +2245,11 @@
       box-shadow: 0 0 0 1px rgba(62,207,142,.34), 0 0 24px rgba(62,207,142,.24);
     }
     .vod-thumb{width:100%;height:100%;object-fit:cover;display:block;opacity:.95;background:#000}
+    .vod-new-episodes-badge{
+      position:absolute;top:10px;right:10px;z-index:5;padding:7px 12px;
+      border-radius:8px;background:#e50914;color:#fff;font-size:16px;font-weight:900;
+      box-shadow:0 3px 12px rgba(0,0,0,.5);pointer-events:none;
+    }
     .vod-seen-badge{
       position:absolute;top:10px;right:10px;
       padding:5px 10px;
@@ -8706,7 +8711,7 @@ function openEditMenu(context){
       {id:"delete_confirm_no", label:"NEIN"}
     ];
   }else if(editContext==="animeHosters"){
-    $("edit-title").innerText="Sprache & Hoster";
+    $("edit-title").innerText="Sprache, Hoster & Angesehen";
     $("edit-sub").innerText=animeHosterMenuEpisode ? String(animeHosterMenuEpisode.title||"Episode") : "Bitte auswaehlen";
     editMenuItems=(animeHosterMenuItems||[]).map(function(it, idx){
       return {id:"anime_hoster_"+String(idx), label:String(it.label||("Hoster "+String(idx+1)))};
@@ -8717,6 +8722,7 @@ function openEditMenu(context){
         ? [{id:"anime_hosters_retry",label:"Erneut versuchen"},{id:"noop",label:"Zurück"}]
         : [{id:"noop",label:"Zurück"}];
     }
+    editMenuItems=editMenuItems.concat(animeWatchedMenuItems());
   }else{
     return;
   }
@@ -8769,6 +8775,7 @@ function openEditConfirmMenu(title, sub, onYes){
   openEditMenu("deleteConfirm");
 }
 function runEditMenuAction(id){
+  if(runAnimeWatchedAction(id))return;
   if(id==="anime_hosters_retry"){
     var retryEpisode=animeHosterMenuEpisode;
     closeEditMenu();
@@ -18656,6 +18663,7 @@ function applyFsQuickMenuMode(){
   return true;
 }
 function loadAniworldSeasonIntoPicker(targetUrl){
+  var requestedPickerId=seriesPickerRequestId;
   var finalUrl=normalizeAniworldEpisodeUrl(targetUrl);
   if(!finalUrl) return;
   var loadKey="url:"+String(finalUrl||"");
@@ -18667,6 +18675,7 @@ function loadAniworldSeasonIntoPicker(targetUrl){
     if(!r.ok) throw new Error("Staffel HTTP "+r.status);
     return r.text();
   }).then(function(html){
+    if(requestedPickerId!==seriesPickerRequestId || !seriesPickerItem || vodMode!=="anime")return;
     var parsed=parseAniworldSeasonsFromHtml(finalUrl, html, String((seriesPickerItem && seriesPickerItem.poster) || "").trim());
     var directSeasonParsed=extractCompleteAniworldSeasonEpisodes(finalUrl, html, String((seriesPickerItem && seriesPickerItem.poster) || "").trim());
     if(Array.isArray(directSeasonParsed) && directSeasonParsed.length){
@@ -18685,6 +18694,7 @@ function loadAniworldSeasonIntoPicker(targetUrl){
     }
     setAniworldDiag("season-parsed", { seasonHtmlBytes:String(html||"").length, seasonsDetected:detectedSeasons, episodesDetected:detectedEpisodes });
     if(parsed && parsed.length){
+      recordAnimeSeasonEpisodes(finalUrl,parsed);
       seriesPickerSeasons=mergeAniworldSeasonData(seriesPickerSeasons, parsed, wantedSeason);
       if(seriesPickerItem) seriesPickerItem.embeddedSeasons=seriesPickerSeasons.slice();
       for(var i=0;i<seriesPickerSeasons.length;i++){
@@ -18708,6 +18718,7 @@ function loadAniworldSeasonIntoPicker(targetUrl){
     renderSeriesPicker();
     updateUI();
   }).catch(function(err){
+    if(requestedPickerId!==seriesPickerRequestId || !seriesPickerItem || vodMode!=="anime")return;
     seriesPickerSeasonLoadState[loadKey]="error";
       markAniworldSeasonLoadState(finalUrl,"error");
     hideMiniLoad(250);
@@ -20218,8 +20229,166 @@ var seenSeriesMap = JSON.parse(localStorage.getItem("iptv_seen_series") || "{}")
 function saveSeenSeriesMap(){
   try{ localStorage.setItem("iptv_seen_series", JSON.stringify(seenSeriesMap||{})); }catch(ex){}
 }
+
+// Local episode progress and change detection; no AniWorld account data is used.
+function animeEpisodeKey(item){
+  var value=typeof item==="string" ? item : item&&item.url;
+  var url=normalizeAniworldEpisodeUrl(String(value||"")).replace("/anime/stream/","/anime/").replace(/[?#].*$/,"").replace(/\/$/,"").toLowerCase();
+  return /^https:\/\/aniworld\.to\/anime\/[^/]+\/staffel-\d+\/episode-\d+$/.test(url) ? url : "";
+}
+var animeLegacySeenSource=null;
+var animeLegacySeenIndex={};
+function legacyAnimeSeenKeys(episodeUrl){
+  if(animeLegacySeenSource!==seenSeriesMap){
+    animeLegacySeenSource=seenSeriesMap;animeLegacySeenIndex={};
+    Object.keys(seenSeriesMap).forEach(function(key){
+      if(key.indexOf("episode:")!==0)return;
+      var url=animeEpisodeKey(key.split("|").pop());
+      if(url){if(!animeLegacySeenIndex[url])animeLegacySeenIndex[url]=[];animeLegacySeenIndex[url].push(key);}
+    });
+  }
+  return animeLegacySeenIndex[episodeUrl]||[];
+}
+function loadAnimeEpisodeUpdates(){
+  try{
+    var data=JSON.parse(localStorage.getItem("iptv_anime_episode_updates")||"{}");
+    if(data&&data.version===1 && data.feedSeen&&data.pending&&data.seasons)return data;
+  }catch(exAnimeUpdatesRead){}
+  return {version:1,initialized:false,feedSeen:{},pending:{},seasons:{},checkedAt:0,lastError:""};
+}
+var animeEpisodeUpdates=loadAnimeEpisodeUpdates();
+var animeUpdatesInFlight=null;
+var animeUpdatesLastAttempt=0;
+var animeUpdatesTimer=null;
+function saveAnimeEpisodeUpdates(){
+  try{localStorage.setItem("iptv_anime_episode_updates",JSON.stringify(animeEpisodeUpdates));return true;}
+  catch(exAnimeUpdatesSave){if($("info-box"))$("info-box").innerText="Neue-Folgen-Stand konnte nicht gespeichert werden.";return false;}
+}
+function addAnimePendingEpisode(episodeUrl){
+  var ep=animeEpisodeKey(episodeUrl);
+  if(!ep)return;
+  var series=animeCatalogKey(ep);
+  if(!animeEpisodeUpdates.pending[series])animeEpisodeUpdates.pending[series]={};
+  animeEpisodeUpdates.pending[series][ep]=true;
+}
+function hasAnimeNewEpisodes(item){
+  var series=animeCatalogKey(item&&item.url);
+  var pending=animeEpisodeUpdates.pending[series]||{};
+  return Object.keys(pending).some(function(url){return !isSeriesSeen({url:url});});
+}
+function realAnimeSeasonEpisodes(season){
+  return (season&&Array.isArray(season.episodes) ? season.episodes : []).filter(function(ep){return !!animeEpisodeKey(ep);});
+}
+function recordAnimeSeasonEpisodes(series,seasons){
+  var root=animeCatalogKey(typeof series==="string" ? series : series&&series.url);
+  if(!root)return;
+  if(!animeEpisodeUpdates.seasons[root])animeEpisodeUpdates.seasons[root]={};
+  var known=animeEpisodeUpdates.seasons[root],changed=false;
+  (seasons||[]).forEach(function(season){
+    var episodes=realAnimeSeasonEpisodes(season).filter(function(ep){return animeCatalogKey(ep.url)===root;});
+    if(!episodes.length)return;
+    var number=(animeEpisodeKey(episodes[0]).match(/\/staffel-(\d+)\//)||[])[1];
+    if(number===undefined)return;
+    var seasonKey="s"+number,old=known[seasonKey];
+    // An unvisited old season establishes its own baseline; it is not a new release.
+    if(!old)old=known[seasonKey]={};
+    var hadBaseline=Object.keys(old).length>0;
+    episodes.forEach(function(ep){
+      var key=animeEpisodeKey(ep);
+      if(!old[key]){
+        if(hadBaseline)addAnimePendingEpisode(key);
+        old[key]=true;changed=true;
+      }
+    });
+  });
+  if(changed)saveAnimeEpisodeUpdates();
+}
+function parseAnimeUpdateEpisodes(html){
+  var re=/<a\b([^>]*)>/gi,m,seen={},out=[];
+  while((m=re.exec(String(html||"")))){
+    var key=animeEpisodeKey(animeHtmlAttr(m[1],"href"));
+    if(key&&!seen[key]){seen[key]=1;out.push(key);}
+  }
+  return out;
+}
+function applyAnimeUpdateFeed(episodes){
+  if(!episodes.length)throw new Error("Keine Episoden in der Neue-Folgen-Liste erkannt.");
+  episodes.forEach(function(url){
+    var key=animeEpisodeKey(url);
+    if(!key)return;
+    if(animeEpisodeUpdates.initialized&&!animeEpisodeUpdates.feedSeen[key])addAnimePendingEpisode(key);
+    animeEpisodeUpdates.feedSeen[key]=true;
+  });
+  animeEpisodeUpdates.initialized=true;
+  animeEpisodeUpdates.checkedAt=Date.now();
+  animeEpisodeUpdates.lastError="";
+  saveAnimeEpisodeUpdates();
+}
+function checkAnimeNewEpisodes(){
+  if(vodMode!=="anime")return Promise.resolve();
+  if(animeUpdatesInFlight)return animeUpdatesInFlight;
+  if(animeUpdatesLastAttempt&&Date.now()-animeUpdatesLastAttempt<600000)return Promise.resolve();
+  animeUpdatesLastAttempt=Date.now();
+  animeUpdatesInFlight=fetchAnimePage("https://aniworld.to/neue-episoden").then(function(r){return r.text();}).then(function(html){
+    applyAnimeUpdateFeed(parseAnimeUpdateEpisodes(html));
+    if(vodMode==="anime"){renderVodGrid();if(seriesPickerItem)renderSeriesPicker();updateUI();}
+  }).catch(function(error){
+    animeEpisodeUpdates.lastError=String(error&&error.message||error);
+    if(vodMode==="anime"&&$("info-box"))$("info-box").innerText="Neue Folgen konnten nicht geprueft werden: "+animeEpisodeUpdates.lastError;
+  }).then(function(){animeUpdatesInFlight=null;});
+  return animeUpdatesInFlight;
+}
+function ensureAnimeUpdatesTimer(){
+  if(!animeUpdatesTimer)animeUpdatesTimer=setInterval(function(){
+    if(vodMode==="anime"&&!document.hidden&&$("vod-view")&&$("vod-view").style.display==="flex")checkAnimeNewEpisodes();
+  },600000);
+  checkAnimeNewEpisodes();
+}
+function setAnimeEpisodesWatched(episodes,watched){
+  var next=Object.assign({},seenSeriesMap),changed=false;
+  (episodes||[]).forEach(function(ep){
+    var url=animeEpisodeKey(ep);
+    if(!url)return;
+    legacyAnimeSeenKeys(url).forEach(function(key){delete next[key];});
+    var key="anime-episode:"+url;
+    if(watched)next[key]=Date.now();else delete next[key];
+    changed=true;
+  });
+  if(!changed)return false;
+  try{localStorage.setItem("iptv_seen_series",JSON.stringify(next));}
+  catch(exAnimeWatchedSave){if($("info-box"))$("info-box").innerText="Angesehen-Markierung konnte nicht gespeichert werden.";return false;}
+  seenSeriesMap=next;
+  return true;
+}
+function animeWatchedMenuItems(){
+  var episode=animeHosterMenuEpisode,items=[];
+  if(!animeEpisodeKey(episode))return items;
+  items.push({id:"anime_seen_toggle",label:isSeriesSeen(episode) ? "Folge: Angesehen-Markierung entfernen" : "Folge: Als angesehen markieren"});
+  var episodes=realAnimeSeasonEpisodes(getSeriesCurrentSeason());
+  if(episodes.length){
+    var allSeen=episodes.every(function(ep){return isSeriesSeen(ep);});
+    items.push({id:allSeen ? "anime_seen_season_clear" : "anime_seen_season_set",
+      label:allSeen ? "Alle Angesehen-Markierungen dieser Staffel entfernen" : "Alle Folgen dieser Staffel als angesehen markieren"});
+  }
+  return items;
+}
+function runAnimeWatchedAction(id){
+  if(id!=="anime_seen_toggle"&&id!=="anime_seen_season_set"&&id!=="anime_seen_season_clear")return false;
+  // The existing menu dispatches several pointer events; closing it makes this action run once.
+  if(!editMenuActive||editContext!=="animeHosters")return true;
+  var episode=animeHosterMenuEpisode;
+  var episodes=id==="anime_seen_toggle" ? [episode] : realAnimeSeasonEpisodes(getSeriesCurrentSeason());
+  var watched=id==="anime_seen_toggle" ? !isSeriesSeen(episode) : id==="anime_seen_season_set";
+  closeEditMenu();
+  setAnimeEpisodesWatched(episodes,watched);
+  if(seriesPickerItem)renderSeriesPicker();
+  renderVodGrid();updateUI();
+  return true;
+}
 function seriesSeenKey(item){
   if(!item) return "";
+  var animeKey=animeEpisodeKey(item);
+  if(animeKey)return "anime-episode:"+animeKey;
   var raw=(item && item.raw) ? item.raw : {};
   var parentTitle=String(item.parentTitle||item.seriesTitle||item.showTitle||"").trim().toLowerCase();
   var seasonNum=String(item.seasonNumber || raw.season_number || raw.season || "").trim();
@@ -20235,7 +20404,8 @@ function seriesSeenKey(item){
 }
 function isSeriesSeen(item){
   var key=seriesSeenKey(item);
-  return !!(key && seenSeriesMap[key]);
+  var url=animeEpisodeKey(item);
+  return !!(key && seenSeriesMap[key]) || !!(url && legacyAnimeSeenKeys(url).length);
 }
 function markSeriesSeen(item){
   var key=seriesSeenKey(item);
@@ -20252,6 +20422,8 @@ function clearPendingSeriesSeenTimer(){
   pendingSeriesSeenUrl="";
 }
 function scheduleSeriesSeenAfterPlayback(item, playUrlForCheck){
+  // Anime progress is explicit; two minutes of playback do not mean the episode was watched.
+  if(animeEpisodeKey(item))return;
   var key=seriesSeenKey(item);
   if(!key) return;
   clearPendingSeriesSeenTimer();
@@ -20728,7 +20900,7 @@ function renderSeriesPicker(){
       var isSeenEpisode=isSeriesSeen(ep);
       var episodeClass='anime-structure-chip'+(isSeenEpisode?' seen':'');
       if(seriesPickerArea==="episodes" && e===seriesPickerEpisodeIdx) episodeClass+=' focused';
-      episodeHtml += '<div class="'+episodeClass+'" data-series-episode-idx="'+e+'">'+esc(epNum)+'</div>';
+      episodeHtml += '<div class="'+episodeClass+'" data-series-episode-idx="'+e+'">'+(isSeenEpisode?'✓ ':'')+esc(epNum)+'</div>';
     }
     if(!visible.length){
       if(seasonLoadStatus==="loading"){
@@ -20826,6 +20998,7 @@ function openSeriesPicker(item){
       applyAnimeSeriesMeta(item,meta);
       mergedItem.embeddedSeasons=normalizeAnimeSeasonsDense(parsed, String(item.url||""), String((meta&&meta.poster) || item.poster || "").trim());
       seriesPickerItem=mergedItem;
+      recordAnimeSeasonEpisodes(mergedItem,mergedItem.embeddedSeasons);
       seriesPickerSeasons=Array.isArray(mergedItem.embeddedSeasons) ? mergedItem.embeddedSeasons.slice() : [];
       seriesPickerSeasonIdx=0;
       seriesPickerEpisodeIdx=0;
@@ -20910,6 +21083,7 @@ function openSeriesPicker(item){
 
 /* override lock checks for session allow */
 function renderVodGrid(){
+  if(vodMode==="anime")ensureAnimeUpdatesTimer();
   try{ renderAnimeLetterBar(); }catch(exAnimeLetterBar){}
   try{
     if(vodMode==="filmo"){
@@ -20962,6 +21136,7 @@ function renderVodGrid(){
     var selectedOverlay=(area==="vodGrid" && i===vodItemIdx) ? '<div class="vod-focus-overlay"></div>' : '';
     html += '<div class="vod-card'+(isSeenItem?' seen':'')+(selectedOverlay?' focused':'')+'" data-idx="'+i+'">'+
               (isSeenItem ? '<div class="vod-seen-badge">GESEHEN</div>' : '') +
+              ((vodMode==="anime" && hasAnimeNewEpisodes(it)) ? '<div class="vod-new-episodes-badge">Neue Folgen</div>' : '') +
               (poster ? '<img class="vod-thumb" src="'+poster+'"'+imageNetworkAttrs+posterAttrs+' />'
                       : '<img class="vod-thumb" src="" style="display:none" />') +
               '<div class="vod-titlebar">'+esc(titleParts.main)+(titleParts.sub ? '<div class="vod-subtitlebar">'+esc(titleParts.sub)+'</div>' : '')+'</div>'+selectedOverlay+
