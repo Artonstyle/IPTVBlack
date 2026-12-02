@@ -241,36 +241,41 @@ function stripTags(value) {
     .trim();
 }
 
-function parseAniworldHostersFromHtml(html) {
-  const out = [];
-  const seen = new Set();
-  const source = String(html || "");
-  const re =
-    /<li[^>]*data-lang-key="([^"]+)"[^>]*data-link-target="([^"]+)"[^>]*>[\s\S]*?<h4>([^<]+)</g;
-  let match;
-  while ((match = re.exec(source))) {
-    const languageKey = String(match[1] || "").trim();
-    let target = String(match[2] || "").trim();
-    const name = stripTags(match[3] || "");
-    if (!target || !name) continue;
-    const idMatch =
-      (source
-        .slice(Math.max(0, match.index - 100), Math.min(source.length, match.index + 220))
-        .match(/episodeLink([^"]+)/) || [])[1] || "";
-    if (target.startsWith("/dl/2010") && idMatch) {
-      target = target.replace("/dl/2010", "/redirect/" + idMatch);
-    }
-    const url = normalizeUrl(target);
-    const key = `${url}|${name}|${languageKey}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({
-      name,
-      languageKey,
-      url
-    });
+function parseAniworldHosterEntries(html){
+  var source=String(html||""),out=[],seen={};
+  function attr(text,name){
+    var m=String(text||"").match(new RegExp("(?:^|\\s)"+name+"\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))","i"));
+    return m?(m[1]!==undefined?m[1]:m[2]!==undefined?m[2]:m[3]):"";
+  }
+  function clean(text){return String(text||"").replace(/<[^>]*>/g," ").replace(/&amp;/g,"&").replace(/&quot;/g,'"').replace(/&#0?39;/g,"'").replace(/\s+/g," ").trim();}
+  function add(attrs,body){
+    var target=attr(attrs,"data-link-target")||attr(attrs,"data-hoster-link")||attr(attrs,"href");
+    if(!target)return;
+    target=clean(target);
+    if(!/^https?:\/\//i.test(target)&&target.charAt(0)!=="/")return;
+    if(/^\/\//.test(target))target="https:"+target;else if(target.charAt(0)==="/")target="https://aniworld.to"+target;
+    if(!/^https?:\/\/[^/@\s]+(?:\/|$)/i.test(target))return;
+    var heading=(body.match(/<h[234]\b[^>]*>([\s\S]*?)<\/h[234]>/i)||[])[1];
+    var image=(body.match(/<img\b([^>]*)>/i)||[])[1]||"";
+    var name=clean(attr(attrs,"data-hoster-name")||heading||attr(image,"alt")||attr(attrs,"title")||body);
+    if(!name)return;
+    // A real target is required; labels alone never create a provider.
+    var lang=attr(attrs,"data-lang-key")||attr(attrs,"data-language-key")||attr(attrs,"data-language")||"";
+    var id=attr(attrs,"id"),idMatch=id.match(/^episodeLink(.+)$/);
+    if(/https:\/\/aniworld\.to\/dl\/2010/.test(target)&&idMatch)target=target.replace("/dl/2010","/redirect/"+idMatch[1]);
+    var key=target+"|"+name+"|"+lang;if(seen[key])return;seen[key]=1;
+    out.push({name:name,languageKey:String(lang),url:target});
+  }
+  var re=/<([a-z][\w-]*)\b([^>]*(?:data-link-target|data-hoster-link)\s*=[^>]*)>([\s\S]*?)<\/\1>/gi,match;
+  while((match=re.exec(source)))add(match[2],match[3]);
+  var anchor=/<a\b([^>]*)>([\s\S]*?)<\/a>/gi;
+  while((match=anchor.exec(source))){
+    if(/^(?:https:\/\/aniworld\.to)?\/redirect\/[^/?#]+/i.test(attr(match[1],"href")))add(match[1],match[2]);
   }
   return out;
+}
+function parseAniworldHostersFromHtml(html){
+  return parseAniworldHosterEntries(html);
 }
 
 async function resolveAniworldRedirect(url) {
