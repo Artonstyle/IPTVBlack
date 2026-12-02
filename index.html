@@ -16204,6 +16204,7 @@ function hydrateAnimeMetaForItem(it){
       var nextCat=pickAnimeMainCategory(normalizedGenre);
       if(normalizedGenre && String(it.info.genre||"")!==normalizedGenre){
         it.info.genre=normalizedGenre;
+        it.genreTags=getAnimeGenreTags(normalizedGenre);
         changed=true;
       }
       if(nextCat && String(it.cat||"")!==nextCat){
@@ -16218,7 +16219,7 @@ function hydrateAnimeMetaForItem(it){
           if(meta.display_title) row.info.german_title=meta.display_title;
           if(meta.subtitle) row.info.subtitle=meta.subtitle;
           if(it.info && it.info.original_title && !String(row.info.original_title||"").trim()) row.info.original_title=it.info.original_title;
-          if(normalizedGenre) row.info.genre=normalizedGenre;
+          if(normalizedGenre){ row.info.genre=normalizedGenre; row.genreTags=getAnimeGenreTags(normalizedGenre); }
           if(nextCat) row.cat=nextCat;
           if(meta.poster && !String(row.poster||"").trim()) row.poster=meta.poster;
         }
@@ -17922,6 +17923,165 @@ function buildAnimeResolverCatalogUrl(baseUrl){
   if(base.indexOf("?")>-1) return base + "&action=catalog";
   return base.replace(/\/+$/,"") + "/catalog";
 }
+
+// AniWorld categories are independent catalogs, including Ger/GerSub/EngSub.
+// Load the selected category instead of guessing membership from visible cards.
+var animeGenreCatalogs={};
+var animeGenreLoadTimer=null;
+var animeGenrePending="";
+var animeGenreDefinitions={};
+(function(){
+  var names=["Abenteuer","Action","Actiondrama","Actionkomödie","Alltagsdrama","Alltagsleben","Boys Love","Drama","Ecchi","EngSub","Erotik","Fantasy","Fighting-Shounen","Ganbatte","Geistergeschichten","Ger","GerSub","Harem","Horror","Komödie","Krimi","Liebesdrama","Magical Girl","Mecha","Mystery","Nonsense-Komödie","Psychodrama","Romantische Komödie","Romanze","Scifi","Sport","Thriller","Yuri","Übermäßige Gewaltdarstellung"];
+  names.forEach(function(name){
+    var slug=name.toLowerCase().replace(/ä/g,"ae").replace(/ö/g,"oe").replace(/ü/g,"ue").replace(/ß/g,"ss").replace(/\s+/g,"-");
+    animeGenreDefinitions[name]="https://aniworld.to/genre/"+slug;
+  });
+})();
+function animeCatalogKey(url){
+  return animeModernSeriesUrl(String(url||"")).replace(/[?#].*$/,"").replace(/\/+$/,"").toLowerCase();
+}
+function discoverAnimeGenreLinks(html){
+  var re=/<a\b([^>]*)>([\s\S]*?)<\/a>/gi,m;
+  while((m=re.exec(String(html||"")))){
+    var href=animeHtmlAttr(m[1],"href"),url;
+    try{url=new URL(href,"https://aniworld.to");}catch(ex){continue;}
+    if(url.hostname!=="aniworld.to" || url.search || !/^\/genre\/[^/]+\/?$/.test(url.pathname))continue;
+    var name=stripHtmlText(m[2]).trim();
+    if(!name || name.length>70 || /^(?:alle|mehr|weiter|zurück)/i.test(name))continue;
+    animeGenreDefinitions[name]=url.origin+url.pathname.replace(/\/$/,"");
+  }
+}
+function parseAnimeGenreNextPages(html,pageUrl,rootUrl){
+  var re=/<a\b([^>]*)>/gi,m,out=[],seen={};
+  var root=new URL(rootUrl);
+  while((m=re.exec(String(html||"")))){
+    var url;
+    try{url=new URL(animeHtmlAttr(m[1],"href"),pageUrl);}catch(ex){continue;}
+    if(url.origin!==root.origin)continue;
+    var base=root.pathname.replace(/\/$/,"");
+    if(url.pathname.replace(/\/$/,"")!==base &&
+       !(url.pathname.indexOf(base+"/page/")===0 && /^\/page\/\d+\/?$/.test(url.pathname.slice(base.length))))continue;
+    var pathPage=/\/page\/\d+\/?$/.test(url.pathname);
+    if(!pathPage && !/[?&](?:page|p|seite)=\d+(?:&|$)/i.test(url.search))continue;
+    url.hash="";
+    var key=url.href;
+    if(!seen[key]){seen[key]=1;out.push(key);}
+  }
+  return out;
+}
+function mergeAnimeGenreRows(rows,category){
+  var rawMap={},itemMap={};
+  REMOTE_ANIWORLD_CATALOG_RAW.forEach(function(row){rawMap[animeCatalogKey(row[1])]=row;});
+  if(vodMode==="anime")vodItems.forEach(function(it){itemMap[animeCatalogKey(it.url)]=it;});
+  rows.forEach(function(row){
+    var key=animeCatalogKey(row[1]),raw=rawMap[key];
+    if(!raw){raw=row.slice();REMOTE_ANIWORLD_CATALOG_RAW.push(raw);rawMap[key]=raw;}
+    var tags=getAnimeGenreTags(raw[3]||"");
+    if(tags.indexOf(category)<0)tags.push(category);
+    raw[3]=tags.join(", ");
+    if(row[2]&&!raw[2])raw[2]=row[2];
+    if(vodMode!=="anime")return;
+    var it=itemMap[key];
+    if(!it){
+      it={id:"genre-"+key.split("/").pop(),title:row[0],url:animeModernSeriesUrl(row[1]),poster:row[2]||"",type:"series",cat:category,info:{genre:category},genreTags:[category],embeddedSeasons:buildScrapedAnimeSeasons(row[1],row[2]||"")};
+      vodItems.push(it);itemMap[key]=it;
+    }
+    it.info=it.info||{};
+    var all=getAnimeGenreTags(it.info.genre||it.cat||"");
+    if(all.indexOf(category)<0)all.push(category);
+    it.info.genre=all.join(", ");
+    it.genreTags=all;
+    if(row[2]&&!it.poster)it.poster=row[2];
+  });
+}
+function refreshAnimeGenreView(category){
+  if(vodMode!=="anime")return;
+  var selected=getVodSelectedCat();
+  rebuildVodCategoriesFromItems();
+  var cats=getFilteredVodCats(),idx=cats.indexOf(selected);
+  if(idx>=0)vodCatIdx=idx;
+  buildVodCatList();
+  if(selected===category){renderVodGrid();updateUI();}
+}
+function loadAnimeGenreCatalog(category,force){
+  if(!animeGenreDefinitions[category])return Promise.resolve();
+  var previous=animeGenreCatalogs[category];
+  if(previous&&!force)return previous.promise||Promise.resolve(previous);
+  var state={status:"loading",urls:{},error:"",pages:0,promise:null};
+  animeGenreCatalogs[category]=state;
+  var root=animeGenreDefinitions[category],queue=[root],seen={};
+  function next(){
+    if(!queue.length){
+      if(!Object.keys(state.urls).length)throw new Error("Keine Anime in dieser Kategorie erkannt.");
+      state.status="done";refreshAnimeGenreView(category);return state;
+    }
+    if(state.pages>=100)throw new Error("Zu viele Katalogseiten. Das Laden wurde abgebrochen.");
+    var url=queue.shift();
+    seen[url]=1;
+    return fetchAnimePage(url).then(function(r){return r.text();}).then(function(html){
+      discoverAnimeGenreLinks(html);
+      var rows=parseDirectAnimeCatalog(html);
+      // A block/error or changed page must not be reported as a complete catalog.
+      if(!rows.length)throw new Error("Keine Anime auf der Kategorieseite erkannt.");
+      rows.forEach(function(row){state.urls[animeCatalogKey(row[1])]=1;});
+      mergeAnimeGenreRows(rows,category);
+      state.pages++;
+      parseAnimeGenreNextPages(html,url,root).forEach(function(link){
+        if(!seen[link]&&queue.indexOf(link)<0)queue.push(link);
+      });
+      refreshAnimeGenreView(category);
+      return next();
+    });
+  }
+  state.promise=Promise.resolve().then(next).catch(function(error){
+    state.status="error";state.error=String(error.message||error);
+    refreshAnimeGenreView(category);return state;
+  });
+  return state.promise;
+}
+function scheduleAnimeGenreCatalog(category){
+  if(animeGenreLoadTimer){clearTimeout(animeGenreLoadTimer);animeGenreLoadTimer=null;}
+  animeGenrePending="";
+  if(vodMode!=="anime" || !animeGenreDefinitions[category] || animeGenreCatalogs[category])return;
+  animeGenrePending=category;
+  animeGenreLoadTimer=setTimeout(function(){
+    animeGenreLoadTimer=null;animeGenrePending="";
+    if(vodMode==="anime" && getVodSelectedCat()===category && !isVodCatLockedForUI(category)){
+      loadAnimeGenreCatalog(category,false);
+    }
+  },300);
+}
+function retryAnimeGenreCatalog(){
+  if(vodMode!=="anime")return;
+  var cat=getVodSelectedCat();
+  if(!animeGenreDefinitions[cat])return;
+  loadAnimeGenreCatalog(cat,true);renderVodGrid();updateUI();
+}
+function animeGenreStatusMarkup(category){
+  if(vodMode!=="anime" || !animeGenreDefinitions[category])return "";
+  var state=animeGenreCatalogs[category];
+  var text=!state ? "Kategorie wird geladen..." : state.status==="loading"
+    ? "Lade "+category+"... "+Object.keys(state.urls).length+" Anime, "+state.pages+" Seiten"
+    : state.status==="error" ? "Ladefehler bei "+category+": "+state.error+" OK = erneut versuchen." : "";
+  if(!text)return "";
+  return '<div style="grid-column:1/-1;padding:18px;color:#ddd;font-size:20px">'+esc(text)+
+    (state&&state.status==="error" ? ' <button type="button" onclick="retryAnimeGenreCatalog()">Erneut versuchen</button>' : '')+'</div>';
+}
+function mergeAnimeCatalogDuplicates(items){
+  var seen={},out=[];
+  items.forEach(function(it){
+    var key=animeCatalogKey(it.url);
+    if(!key){out.push(it);return;}
+    var old=seen[key];
+    if(!old){seen[key]=it;out.push(it);return;}
+    var tags=getAnimeGenreTags(old.info.genre||old.cat||"");
+    getAnimeGenreTags(it.info.genre||it.cat||"").forEach(function(tag){if(tags.indexOf(tag)<0)tags.push(tag);});
+    old.info.genre=tags.join(", ");old.genreTags=tags;
+    if(!old.poster&&it.poster)old.poster=it.poster;
+  });
+  return out;
+}
+
 function parseDirectAnimeCatalog(html, pageUrl) {
   var rows=[], seen={};
   function clean(value) {
@@ -17975,8 +18135,20 @@ function fetchAniworldCatalogFromResolver(){
   if(remoteAniworldCatalogPromise)return remoteAniworldCatalogPromise;
   if($("info-box"))$("info-box").innerText="Anime Direkt v9: Lade Verzeichnis vom TV ...";
   remoteAniworldCatalogPromise=fetchAnimePage("https://aniworld.to/animes").then(function(r){return r.text();}).then(function(html){
+    discoverAnimeGenreLinks(html);
     var rows=parseDirectAnimeCatalog(html);
     if(!rows.length)throw new Error("Keine Titel im Anime-Verzeichnis erkannt");
+    // Preserve categories that finished loading while the alphabet catalog was in flight.
+    var remoteByKey={};
+    rows.forEach(function(row){remoteByKey[animeCatalogKey(row[1])]=row;});
+    REMOTE_ANIWORLD_CATALOG_RAW.forEach(function(row){
+      var existing=remoteByKey[animeCatalogKey(row[1])];
+      if(!existing){rows.push(row);return;}
+      var tags=getAnimeGenreTags(existing[3]||"");
+      getAnimeGenreTags(row[3]||"").forEach(function(tag){if(tags.indexOf(tag)<0)tags.push(tag);});
+      existing[3]=tags.join(", ");
+      if(!existing[2]&&row[2])existing[2]=row[2];
+    });
     REMOTE_ANIWORLD_CATALOG_RAW=rows;
     remoteAniworldCatalogLoaded=true;
     return rows.slice();
@@ -18763,7 +18935,7 @@ function useEmbeddedAnimeCatalog(){
       return clone;
     });
   animeLetterFilter="";
-  vodItems=allAnime.slice();
+  vodItems=mergeAnimeCatalogDuplicates(allAnime);
   rebuildVodCategoriesFromItems();
   vodCatIdx=0;
   vodCatPage=0;
@@ -19573,8 +19745,10 @@ function getFilmoNewestMovies(){
     .map(function(entry){ return entry.item; });
 }
 function rebuildVodCategoriesFromItems(){
+  var selectedAnimeCategory=vodMode==="anime" ? getVodSelectedCat() : "";
   var counts=getVodCategoryCounts();
-  var names=Object.keys(counts).filter(function(k){ return counts[k]>0; }).sort(function(a,b){ return String(a).localeCompare(String(b)); });
+  if(vodMode==="anime")Object.keys(animeGenreDefinitions).forEach(function(name){if(!Object.prototype.hasOwnProperty.call(counts,name))counts[name]=0;});
+  var names=Object.keys(counts).filter(function(k){ return counts[k]>0 || (vodMode==="anime" && !!animeGenreDefinitions[k]); }).sort(function(a,b){ return String(a).localeCompare(String(b)); });
   if(vodMode==="anime" && getPopularAnimeItems().length){
     names.unshift("Beliebte Anime");
   }
@@ -19585,6 +19759,7 @@ function rebuildVodCategoriesFromItems(){
   vodCategories=(vodMode==="filmo" && getFilmoNewestMovies().length)
     ? [FILMO_NEW_MOVIES_CATEGORY,"ALLE","Favoriten"].concat(names.filter(function(name){ return name!==FILMO_NEW_MOVIES_CATEGORY; }))
     : ["ALLE","Favoriten"].concat(names);
+  if(selectedAnimeCategory){var nextIndex=getFilteredVodCats().indexOf(selectedAnimeCategory);if(nextIndex>=0)vodCatIdx=nextIndex;}
   if(vodCatIdx>vodCategories.length-1) vodCatIdx=Math.max(0,vodCategories.length-1);
 }
 function getVodGridPageSize(){
@@ -19658,6 +19833,10 @@ function buildVodCatList(){
     }else{
       var baseDisp = (orig==="ALLE" || orig==="Favoriten") ? orig : getVodCatDisplay(orig);
       var cnt = (orig==="ALLE") ? allCount : ((orig==="Favoriten") ? favCount : ((orig===FILMO_NEW_MOVIES_CATEGORY && vodMode==="filmo") ? getFilmoNewestMovies().length : (counts[orig]||0)));
+      if(vodMode==="anime" && animeGenreDefinitions[orig]){
+        var genreState=animeGenreCatalogs[orig];
+        cnt=genreState ? Object.keys(genreState.urls).length+(genreState.status==="done" ? "" : "+") : "...";
+      }
       var disp = baseDisp+" ("+cnt+")";
       var locked = isVodCatLocked(orig);
       html += '<div class="cat-entry" data-idx="'+i+'">'+esc(disp)+(locked?' <span style="margin-left:auto;color:#ffcc00;font-weight:900">[LOCK]</span>':'')+'</div>';
@@ -19686,6 +19865,10 @@ function vodItemsForSelectedCat(){
     out=getFilmoNewestMovies();
   }else{
     out=vodItems.filter(function(it){
+      if(vodMode==="anime" && animeGenreDefinitions[sel]){
+        var genreState=animeGenreCatalogs[sel];
+        return !!(genreState && genreState.urls[animeCatalogKey(it.url)]);
+      }
       return vodMode==="anime" ? animeItemHasCategory(it, sel) : it.cat===sel;
     });
   }
@@ -20538,8 +20721,11 @@ function renderVodGrid(){
     return;
   }
 
+  scheduleAnimeGenreCatalog(sel);
+  var genreStatus=animeGenreStatusMarkup(sel);
   var items=getVodVisibleItems();
   var grid=$("vod-grid");
+  if(!items.length && genreStatus){grid.innerHTML=genreStatus;return;}
   if(!items.length){
     if(isLoading){
       grid.innerHTML=skeletonGrid(vodMode==="series" ? "Serien werden geladen..." : "Filme werden geladen...");
@@ -20551,7 +20737,7 @@ function renderVodGrid(){
   if(vodMode==="movies" && !isLoading){
     try{ hideVodLoadingState(); }catch(exHideVod){}
   }
-  var html="";
+  var html=genreStatus;
   for(var i=0;i<items.length;i++){
     var it=items[i];
     var isSeenItem=false;
@@ -23634,6 +23820,8 @@ if(tabIdx===7) epgSrcPage=0;
     }
 
     if(area==="vodGrid"){
+      var retryGenre=vodMode==="anime" ? animeGenreCatalogs[getVodSelectedCat()] : null;
+      if(k===KEY.ENTER && retryGenre && retryGenre.status==="error" && !getFilmoSearchItems().length){retryAnimeGenreCatalog();return;}
       var allItems=getFilmoSearchItems();
       var items=getVodVisibleItems();
       var cols=getVodGridColsFromDom();
