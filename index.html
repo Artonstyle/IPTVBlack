@@ -6089,12 +6089,13 @@ function syncThemeMotionBackground(nativeRect){
     root.classList.toggle("motion-paused",!!document.hidden);
     themeMotionLayoutKey="";
   }
-  if(root.__wallpaperUrl!==selectedBackgroundUrl){
-    var image=selectedBackgroundUrl?'linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.5)),url('+JSON.stringify(selectedBackgroundUrl)+')':"none";
+  var resolvedWallpaperUrl=backgroundAssetUrl(selectedBackgroundUrl,false);
+  if(root.__wallpaperUrl!==resolvedWallpaperUrl){
+    var image=resolvedWallpaperUrl?'linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.5)),url('+JSON.stringify(resolvedWallpaperUrl)+')':"none";
     for(var wallpaperIdx=0;wallpaperIdx<4;wallpaperIdx++){
       root.children[wallpaperIdx].children[0].style.backgroundImage=image;
     }
-    root.__wallpaperUrl=selectedBackgroundUrl;
+    root.__wallpaperUrl=resolvedWallpaperUrl;
   }
   var nativeOn=body.classList.contains("avplay-on");
   // No light surface is shown over AVPlay until its display rectangle is known.
@@ -6201,6 +6202,63 @@ function designBackgroundOptions(){
   options.push({id:"reload",action:bgLoading?"loading":"reload",name:bgLoading?"Wird geladen…":bgLastError?"Erneut versuchen":"Neu laden"});
   return options;
 }
+function backgroundAssetUrl(url,thumbnail){
+  var value=normalizeBackgroundUrl(url),key=value;
+  try{key=decodeURI(value);}catch(ex){}
+  var asset=BACKGROUND_ASSETS[key];
+  if(!asset) return value;
+  for(var i=0;i<bgItems.length;i++){
+    var item=bgItems[i];
+    if(!item || !item.sha) continue;
+    var source=normalizeBackgroundUrl(item.url||item.raw);
+    try{source=decodeURI(source);}catch(ex2){}
+    if(source===key && item.sha!==asset.sha) return value;
+  }
+  var path=thumbnail?asset.thumb:asset.image;
+  return "https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/"+path;
+}
+function setStableDesignBackgroundHtml(host,html){
+  if(host.__backgroundHtml===html && host.__backgroundFirst===host.children[0] &&
+     host.__backgroundLast===host.children[host.children.length-1] &&
+     host.__backgroundCount===host.children.length) return;
+  host.innerHTML=html;
+  host.__backgroundHtml=html;
+  host.__backgroundFirst=host.children[0];
+  host.__backgroundLast=host.children[host.children.length-1];
+  host.__backgroundCount=host.children.length;
+}
+function warmBackgroundNeighbours(){
+  clearTimeout(backgroundWarmTimer);
+  backgroundWarmTimer=setTimeout(function(){
+    if(!themePickerActive || designPickerSection!=="backgrounds" || typeof Image==="undefined") return;
+    var indexes=[backgroundPickerIdx-1,backgroundPickerIdx+1];
+    for(var i=0;i<indexes.length;i++){
+      var item=designBackgroundPickerOptions[indexes[i]];
+      if(!item || !item.url) continue;
+      var url=backgroundAssetUrl(item.url,false);
+      // Avoid speculative downloads of unknown, potentially huge original images.
+      if(url===item.url) continue;
+      var found=false,pending=0;
+      for(var p=0;p<backgroundPreloads.length;p++){
+        if(backgroundPreloads[p].url===url) found=true;
+        if(!backgroundPreloads[p].done) pending++;
+      }
+      if(found || pending>=2) continue;
+      while(backgroundPreloads.length>=4){
+        var removed=false;
+        for(var e=0;e<backgroundPreloads.length;e++){
+          if(backgroundPreloads[e].done){backgroundPreloads.splice(e,1);removed=true;break;}
+        }
+        if(!removed) break;
+      }
+      if(backgroundPreloads.length>=4) continue;
+      var entry={url:url,image:new Image(),done:false};
+      (function(record){record.image.onload=record.image.onerror=function(){record.done=true;};})(entry);
+      backgroundPreloads.push(entry);
+      entry.image.src=url;
+    }
+  },160);
+}
 function renderDesignBackgrounds(focusId){
   var host=$("theme-picker-row");
   if(!host) return;
@@ -6215,19 +6273,29 @@ function renderDesignBackgrounds(focusId){
   setDesignPickerText("Hintergrund",bgLastError?"Bilder konnten nicht aktualisiert werden: "+bgLastError+". Gespeicherte Bilder bleiben auswählbar.":"Links / Rechts: Live-Vorschau · OK: speichern · Zurück: Auswahl · Grün: abbrechen");
   var html="";
   for(var i=0;i<designBackgroundPickerOptions.length;i++){
-    var item=designBackgroundPickerOptions[i],active=!item.action && item.url===selectedBackgroundUrl;
-    html+='<button type="button" class="theme-chip background-choice'+(backgroundPickerIdx===i?' focused':'')+(active?' active':'')+'" data-idx="'+i+'"'+(!item.action?' aria-pressed="'+(active?'true':'false')+'"':'')+'>'+
+    var item=designBackgroundPickerOptions[i];
+    html+='<button type="button" class="theme-chip background-choice" data-idx="'+i+'"'+(!item.action?' aria-pressed="false"':'')+'>'+
       '<span class="theme-chip-preview '+(item.url?'design-background-image':item.action?'design-background-reload':'theme-prev-'+esc(normalizeThemeMode(themeMode)))+'">';
     if(item.url){
-      html+='<img src="'+esc(item.url)+'" alt="" loading="lazy" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'image-failed\');" />';
+      html+='<img src="'+esc(backgroundAssetUrl(item.url,true))+'" alt="" loading="lazy" decoding="async" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'image-failed\');" />';
     }else if(item.action){
       html+='<span class="design-hub-icon" aria-hidden="true">'+(item.action==="loading"?'…':'↻')+'</span>';
     }
     html+='</span><span class="theme-chip-name">'+esc(item.name)+'</span></button>';
   }
-  host.innerHTML=html;
+  setStableDesignBackgroundHtml(host,html);
   host.scrollLeft=oldScroll;
+  for(var choiceIdx=0;choiceIdx<designBackgroundPickerOptions.length;choiceIdx++){
+    var choice=designBackgroundPickerOptions[choiceIdx],chip=host.children[choiceIdx];
+    setUiClassIfChanged(chip,"focused",choiceIdx===backgroundPickerIdx);
+    setUiClassIfChanged(chip,"active",!choice.action && choice.url===selectedBackgroundUrl);
+    if(chip && !choice.action){
+      var pressed=choice.url===selectedBackgroundUrl?"true":"false";
+      if(chip.getAttribute("aria-pressed")!==pressed) chip.setAttribute("aria-pressed",pressed);
+    }
+  }
   scrollDesignPickerSelection(backgroundPickerIdx);
+  warmBackgroundNeighbours();
 }
 function refreshDesignBackgroundPicker(){
   if(!themePickerActive || designPickerSection!=="backgrounds") return;
@@ -6330,6 +6398,7 @@ function previewThemeFromPicker(){
   renderThemePicker();
 }
 function closeThemePicker(commit){
+  clearTimeout(backgroundWarmTimer);
   if(themePickerActive && commit!==true && themePickerSavedMode!==null){
     themeMode=applyTheme(themePickerSavedMode,false);
     setBackground(designPickerSavedBackground,false);
@@ -6641,6 +6710,9 @@ function liveDbgTick(){
    GLOBAL STATE
 ========================= */
 var GH_OWNER="Artonstyle", GH_REPO="IPTVBlack", GH_BG_DIR="hintergrund";
+var BACKGROUND_ASSETS={"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/1770734489622.png":{"sha":"92c7d62dcd20a45f2d554737630a08ddadd5030a","image":"hintergrund/optimiert/92c7d62dcd20a45f.jpg","thumb":"hintergrund/vorschau/92c7d62dcd20a45f.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/1770734498573.png":{"sha":"46c4691351aceb042a88737030119443a30c2e45","image":"hintergrund/optimiert/46c4691351aceb04.jpg","thumb":"hintergrund/vorschau/46c4691351aceb04.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/Albania.png":{"sha":"04d84eb48c68656a413f2e46f5f1166cefc368e8","image":"hintergrund/optimiert/04d84eb48c68656a.jpg","thumb":"hintergrund/vorschau/04d84eb48c68656a.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/Macedonia.jpg":{"sha":"e7c07b399b24d4b9558c7d410043658e41586bd9","image":"hintergrund/optimiert/e7c07b399b24d4b9.jpg","thumb":"hintergrund/vorschau/e7c07b399b24d4b9.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/Türkiye1.jpg":{"sha":"2869f24ab998b614302db36547f27b5cca34a7a6","image":"hintergrund/optimiert/2869f24ab998b614.jpg","thumb":"hintergrund/vorschau/2869f24ab998b614.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/bild1.webp":{"sha":"60c1af87e1462c9e50d7cde7de28379b2d3b8dba","image":"hintergrund/bild1.webp","thumb":"hintergrund/vorschau/60c1af87e1462c9e.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/bild2.webp":{"sha":"17115ac23489c8060110dea4c63b8cbeca6650ee","image":"hintergrund/bild2.webp","thumb":"hintergrund/vorschau/17115ac23489c806.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/galatasaray-stadium-and-lightning.webp":{"sha":"aed18d0fc9f5b388883a469cff73fd1d2d50a3e9","image":"hintergrund/galatasaray-stadium-and-lightning.webp","thumb":"hintergrund/vorschau/aed18d0fc9f5b388.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/logo-design-of-galatasaray-one-of-the-turkish-super-league-teams-wallpaper-2048x1152_49.jpg":{"sha":"613ddc1db368297c7e8087080b81907773f6b954","image":"hintergrund/logo-design-of-galatasaray-one-of-the-turkish-super-league-teams-wallpaper-2048x1152_49.jpg","thumb":"hintergrund/vorschau/613ddc1db368297c.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/smoke-pattern-creative-modern-graphic-design.jpg":{"sha":"cdac010ad4f03555547de59f3a8fc73e9840e71c","image":"hintergrund/optimiert/cdac010ad4f03555.jpg","thumb":"hintergrund/vorschau/cdac010ad4f03555.jpg"},"https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/hintergrund/v1016-b-06.jpg":{"sha":"c3fb4e954464f114b568e4bf3c1552acb544d84d","image":"hintergrund/optimiert/c3fb4e954464f114.jpg","thumb":"hintergrund/vorschau/c3fb4e954464f114.jpg"}};
+var backgroundWarmTimer=0;
+var backgroundPreloads=[];
 var bgItems=[];
 var selectedBackgroundUrl=readSavedBackground();
 var bgLoadedOnce=false;
@@ -15092,7 +15164,7 @@ function loadBackgroundsFromGitHub(){
           var n=(it.name||"").toLowerCase();
           if(!(n.endsWith(".jpg")||n.endsWith(".jpeg")||n.endsWith(".png")||n.endsWith(".webp"))) continue;
           var dl = it.download_url || ("https://raw.githubusercontent.com/"+GH_OWNER+"/"+GH_REPO+"/main/"+GH_BG_DIR+"/"+encodeURIComponent(it.name));
-          list.push({ name: it.name, url: dl });
+          list.push({ name: it.name, url: dl, sha:it.sha||"", size:it.size||0 });
         }
       }
       list.sort(function(a,b){ return a.name.localeCompare(b.name); });
@@ -15151,7 +15223,7 @@ function setBackground(url,persist){
   document.body.style.removeProperty("background-image");
   document.body.style.removeProperty("background-size");
   document.body.style.removeProperty("background-position");
-  document.body.classList.toggle("has-custom-background",!!value);
+  setUiClassIfChanged(document.body,"has-custom-background",!!value);
   syncThemeMotionBackground();
   return true;
 }
@@ -15185,10 +15257,10 @@ function renderBGTab(){
     '</div>';
   html+='<div class="tile-wrap">';
   for(var i=0;i<bgItems.length;i++){
-    var u = encodeURI(String(bgItems[i].url||""));
+    var u = backgroundAssetUrl(bgItems[i].url||bgItems[i].raw,true);
     html +=
       '<div class="tile focusable" data-kind="bg" data-idx="'+i+'">'+
-        '<img src="'+u+'?'+nowBust()+'" onerror="this.style.opacity=\'0\';" />'+
+        '<img src="'+esc(u)+'" loading="lazy" decoding="async" onerror="this.style.opacity=\'0\';" />'+
         '<div class="label">'+esc(bgItems[i].name)+'</div>'+
       '</div>';
   }
