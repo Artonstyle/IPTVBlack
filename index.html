@@ -5235,6 +5235,42 @@
     body.theme-light-effects.is-fullscreen .brand span{animation:none;}
     @media(prefers-reduced-motion:reduce){body.theme-light-effects .brand span{animation:none;}}
 
+    /* Moving colour layers stay behind the UI. Rectangular panes never cover AVPlay. */
+    body.theme-light-effects{position:relative;z-index:0;}
+    #theme-motion-bg{display:none;position:fixed;left:0;top:0;width:100%;height:100%;
+      z-index:-1;pointer-events:none;overflow:hidden;}
+    body.theme-light-effects #theme-motion-bg{display:block;}
+    body.is-fullscreen #theme-motion-bg{display:none!important;}
+    .theme-motion-pane{position:absolute;overflow:hidden;pointer-events:none;}
+    .theme-motion-plane{position:absolute;pointer-events:none;transform-origin:50% 50%;
+      animation:themeMotionDrift 24s ease-in-out infinite alternate;}
+    .theme-motion-plane-a{
+      background:radial-gradient(ellipse at 18% 24%,rgba(var(--theme-light-rgb),.52),transparent 58%),
+        radial-gradient(ellipse at 82% 72%,rgba(var(--theme-motion-rgb),.35),transparent 54%);
+      animation:themeMotionDrift 24s ease-in-out infinite alternate,themeMotionFadeA 32s ease-in-out infinite;
+    }
+    .theme-motion-plane-b{
+      background:radial-gradient(ellipse at 76% 18%,rgba(var(--theme-motion-rgb),.65),transparent 60%),
+        radial-gradient(ellipse at 26% 84%,rgba(var(--theme-light-rgb),.4),transparent 54%);
+      animation:themeMotionDrift 29s ease-in-out infinite alternate-reverse,themeMotionFadeB 32s ease-in-out infinite;
+    }
+    body.theme-cyber-purple{--theme-motion-rgb:255,62,162;}
+    body.theme-aurora{--theme-motion-rgb:153,87,255;}
+    body.theme-ice-blue{--theme-motion-rgb:67,102,255;}
+    body.theme-laser-red{--theme-motion-rgb:177,57,255;}
+    @keyframes themeMotionDrift{
+      from{transform:translate3d(-6%,-5%,0) scale(1.2);}
+      to{transform:translate3d(6%,5%,0) scale(1.2);}
+    }
+    @keyframes themeMotionFadeA{0%,100%{opacity:.9;}50%{opacity:.25;}}
+    @keyframes themeMotionFadeB{0%,100%{opacity:.15;}50%{opacity:1;}}
+    #theme-motion-bg.motion-paused .theme-motion-plane{animation-play-state:paused;}
+    @media(prefers-reduced-motion:reduce){
+      #theme-motion-bg .theme-motion-plane{animation:none;transform:none;}
+      #theme-motion-bg .theme-motion-plane-a{opacity:.6;}
+      #theme-motion-bg .theme-motion-plane-b{opacity:.25;}
+    }
+
 </style>
 </head>
 
@@ -5916,8 +5952,76 @@ function applyTheme(mode, persist){
     }
     document.body.classList.toggle("theme-light-effects",lightThemes.indexOf(m)!==-1);
     if(persist!==false) localStorage.setItem("iptv_theme_mode", m);
+    syncThemeMotionBackground();
   }catch(ex){}
   return m;
+}
+var themeMotionNativeRect=null;
+var themeMotionLayoutKey="";
+function syncThemeMotionBackground(nativeRect){
+  if(nativeRect) themeMotionNativeRect={x:nativeRect.x,y:nativeRect.y,w:nativeRect.w,h:nativeRect.h};
+  var body=document.body;
+  if(!body) return;
+  var root=$("theme-motion-bg");
+  if(!body.classList.contains("theme-light-effects")){
+    if(root) root.style.display="none";
+    return;
+  }
+  if(!root){
+    root=document.createElement("div");
+    root.id="theme-motion-bg";
+    root.setAttribute("aria-hidden","true");
+    for(var i=0;i<4;i++){
+      var pane=document.createElement("div");
+      pane.className="theme-motion-pane";
+      for(var j=0;j<2;j++){
+        var plane=document.createElement("div");
+        plane.className="theme-motion-plane theme-motion-plane-"+(j===0?"a":"b");
+        pane.appendChild(plane);
+      }
+      root.appendChild(pane);
+    }
+    body.insertBefore(root,body.firstChild);
+    if(window.MutationObserver){
+      new MutationObserver(function(){syncThemeMotionBackground();}).observe(body,{attributes:true,attributeFilter:["class"]});
+    }
+    window.addEventListener("resize",function(){syncThemeMotionBackground();});
+    document.addEventListener("visibilitychange",function(){
+      root.classList.toggle("motion-paused",!!document.hidden);
+    });
+    root.classList.toggle("motion-paused",!!document.hidden);
+    themeMotionLayoutKey="";
+  }
+  var nativeOn=body.classList.contains("avplay-on");
+  // No light surface is shown over AVPlay until its display rectangle is known.
+  if(nativeOn && !themeMotionNativeRect){root.style.display="none";return;}
+  root.style.display="";
+  var width=Math.max(1,window.innerWidth||1920),height=Math.max(1,window.innerHeight||1080);
+  var r=themeMotionNativeRect;
+  var key=[nativeOn,width,height,nativeOn?r.x:0,nativeOn?r.y:0,nativeOn?r.w:0,nativeOn?r.h:0].join("|");
+  if(key===themeMotionLayoutKey) return;
+  var rects;
+  if(nativeOn){
+    var left=Math.max(0,Math.min(width,r.x)),top=Math.max(0,Math.min(height,r.y));
+    var right=Math.max(left,Math.min(width,r.x+r.w)),bottom=Math.max(top,Math.min(height,r.y+r.h));
+    // Four ordinary rectangles leave a real, unpainted hole for native video.
+    rects=[[0,0,width,top],[0,bottom,width,height-bottom],[0,top,left,bottom-top],[right,top,width-right,bottom-top]];
+  }else{
+    rects=[[0,0,width,height],[0,0,0,0],[0,0,0,0],[0,0,0,0]];
+  }
+  for(var p=0;p<4;p++){
+    var el=root.children[p],box=rects[p];
+    // Keep all light animations on the same clock, including zero-sized panes.
+    el.style.display="block";
+    el.style.left=box[0]+"px";el.style.top=box[1]+"px";
+    el.style.width=box[2]+"px";el.style.height=box[3]+"px";
+    for(var k=0;k<2;k++){
+      var light=el.children[k];
+      light.style.left=(-box[0])+"px";light.style.top=(-box[1])+"px";
+      light.style.width=width+"px";light.style.height=height+"px";
+    }
+  }
+  themeMotionLayoutKey=key;
 }
 function renderThemePicker(){
   var host=$("theme-picker-row");
@@ -9530,6 +9634,7 @@ function applyStableAvplayGeometry(x,y,w,h,force){
     webapis.avplay.setDisplayMethod("PLAYER_DISPLAY_MODE_LETTER_BOX");
     webapis.avplay.setDisplayRect(x,y,w,h);
     lastAvplayGeometryKey=key;
+    try{syncThemeMotionBackground({x:x,y:y,w:w,h:h});}catch(lightError){}
     return true;
   }catch(error){invalidateAvplayGeometry();return false;}
 }
