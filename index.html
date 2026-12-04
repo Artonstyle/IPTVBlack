@@ -978,7 +978,7 @@
       position:fixed;left:24px;right:24px;bottom:18px;
       padding:24px 28px 20px;border-radius:26px;
       border:1px solid rgba(255,255,255,.22);
-      background:#080e18;box-shadow:0 -16px 48px rgba(0,0,0,.55);
+      background:rgba(8,14,24,.58);box-shadow:0 -12px 32px rgba(0,0,0,.24);
       display:none;z-index:30000;opacity:0;
     }
     #theme-picker.active{display:block;animation:themePickerRise .38s cubic-bezier(.18,.82,.22,1) forwards;}
@@ -986,13 +986,13 @@
       from{opacity:0;transform:translateY(110%)}
       to{opacity:1;transform:translateY(0)}
     }
-    .theme-picker-title{font-size:26px;font-weight:900;letter-spacing:2px;color:#fff;margin-bottom:12px;}
+    .theme-picker-title{font-size:26px;font-weight:900;letter-spacing:2px;color:#fff;margin-bottom:12px;text-shadow:0 2px 4px #000;}
     .theme-picker-row{display:flex;align-items:stretch;overflow-x:auto;overflow-y:hidden;
       padding:10px 6px 16px;touch-action:pan-x;-webkit-overflow-scrolling:touch;}
     .theme-chip{
       display:block;flex:0 0 264px;min-width:264px;margin-right:16px;
       border-radius:18px;border:2px solid rgba(255,255,255,.16);
-      background:#111b29;padding:12px;color:#fff;font:inherit;text-align:left;cursor:pointer;
+      background:rgba(17,27,41,.32);padding:12px;color:#fff;font:inherit;text-align:left;cursor:pointer;
     }
     .theme-chip:last-child{margin-right:0;}
     .theme-chip.active{border-color:rgba(255,255,255,.7);}
@@ -1000,7 +1000,7 @@
     .theme-chip-preview{
       display:block;position:relative;height:132px;border-radius:10px;
       margin-bottom:12px;overflow:hidden;border:1px solid rgba(255,255,255,.16);
-      background-size:cover;background-position:center;
+      opacity:.78;background-size:cover;background-position:center;
     }
     .theme-preview-head{position:absolute;left:8px;right:8px;top:8px;height:12px;
       border-bottom:1px solid currentColor;color:inherit;font-size:7px;font-weight:900;letter-spacing:1px;}
@@ -1013,9 +1013,9 @@
       border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:11px solid currentColor;}
     .theme-preview-lines{position:absolute;left:62px;right:28px;bottom:15px;height:12px;
       border-top:3px solid currentColor;border-bottom:3px solid currentColor;opacity:.5;}
-    .theme-chip-name{display:block;font-size:22px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .theme-chip-name{display:block;font-size:22px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 4px #000;}
     .theme-chip-sub{display:block;margin-top:7px;font-size:15px;color:#aab8ca;}
-    .theme-picker-help{margin-top:8px;font-size:18px;color:#becbdb;}
+    .theme-picker-help{margin-top:8px;font-size:18px;color:#becbdb;text-shadow:0 1px 3px #000;}
 .theme-prev-default{background:radial-gradient(circle at top right,#001a4d,#00050a)}
 .theme-prev-black-gold{background:#000}
 .theme-prev-graphite-gradient{background:linear-gradient(180deg,#151515 0%,#0d0d0d 34%,#090909 58%,#040404 82%,#000 100%)}
