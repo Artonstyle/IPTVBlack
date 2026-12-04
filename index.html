@@ -975,87 +975,47 @@
       transform:scale(1.04);
     }
     #theme-picker{
-      position:fixed;
-      left:50%;
-      bottom:10px;
-      transform:translateX(-50%);
-      width:min(1620px, calc(100% - 70px));
-      padding:24px 28px 22px;
-      border-radius:28px;
-      border:1px solid rgba(0,210,255,.22);
-      background:rgba(5,12,24,.92);
-      backdrop-filter:blur(18px);
-      box-shadow:0 18px 40px rgba(0,0,0,.38);
-      display:none;
-      z-index:70;
-      opacity:0;
-      transform:translateX(-50%) translateY(36px);
+      position:fixed;left:24px;right:24px;bottom:18px;
+      padding:24px 28px 20px;border-radius:26px;
+      border:1px solid rgba(255,255,255,.22);
+      background:#080e18;box-shadow:0 -16px 48px rgba(0,0,0,.55);
+      display:none;z-index:30000;opacity:0;
     }
-    #theme-picker.active{
-      display:block;
-      animation:themePickerRise .38s cubic-bezier(.18,.82,.22,1) forwards;
-    }
+    #theme-picker.active{display:block;animation:themePickerRise .38s cubic-bezier(.18,.82,.22,1) forwards;}
     @keyframes themePickerRise{
-      from{opacity:0;transform:translateX(-50%) translateY(54px)}
-      to{opacity:1;transform:translateX(-50%) translateY(0)}
+      from{opacity:0;transform:translateY(110%)}
+      to{opacity:1;transform:translateY(0)}
     }
-    .theme-picker-title{
-      font-size:20px;
-      font-weight:900;
-      letter-spacing:3px;
-      color:var(--neon-cyan);
-      text-transform:uppercase;
-      margin-bottom:18px;
-    }
-    .theme-picker-row{
-      display:flex;
-      gap:12px;
-      align-items:stretch;
-    }
+    .theme-picker-title{font-size:26px;font-weight:900;letter-spacing:2px;color:#fff;margin-bottom:12px;}
+    .theme-picker-row{display:flex;align-items:stretch;overflow-x:auto;overflow-y:hidden;
+      padding:10px 6px 16px;touch-action:pan-x;-webkit-overflow-scrolling:touch;}
     .theme-chip{
-      flex:1;
-      min-width:0;
-      min-width:220px;
-      border-radius:22px;
-      border:2px solid rgba(255,255,255,.10);
-      background:linear-gradient(180deg, rgba(255,255,255,.08) 0%, rgba(255,255,255,.03) 100%);
-      padding:20px 18px;
-      transition:.12s;
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+      display:block;flex:0 0 264px;min-width:264px;margin-right:16px;
+      border-radius:18px;border:2px solid rgba(255,255,255,.16);
+      background:#111b29;padding:12px;color:#fff;font:inherit;text-align:left;cursor:pointer;
     }
-    .theme-chip.focused{
-      border-color:rgba(0,210,255,.95);
-      box-shadow:0 0 18px rgba(0,210,255,.22);
-      transform:translateY(-2px);
-    }
-    .theme-chip.active{border-color:rgba(255,255,255,.72)}
+    .theme-chip:last-child{margin-right:0;}
+    .theme-chip.active{border-color:rgba(255,255,255,.7);}
+    .theme-chip.focused{border-color:#00d2ff;box-shadow:0 0 0 2px rgba(0,210,255,.3);}
     .theme-chip-preview{
-      aspect-ratio:16 / 9;
-      height:auto;
-      min-height:120px;
-      border-radius:18px;
-      margin-bottom:16px;
-      border:1px solid rgba(255,255,255,.08);
-      box-shadow:inset 0 1px 0 rgba(255,255,255,.06);
-      background-size:cover;
-      background-position:center;
+      display:block;position:relative;height:132px;border-radius:10px;
+      margin-bottom:12px;overflow:hidden;border:1px solid rgba(255,255,255,.16);
+      background-size:cover;background-position:center;
     }
-    .theme-chip-name{
-      font-size:28px;
-      font-weight:900;
-      color:#fff;
-      white-space:nowrap;
-      overflow:hidden;
-      text-overflow:ellipsis;
-    }
-    .theme-chip-sub{
-      margin-top:8px;
-      font-size:16px;
-      font-weight:800;
-      color:rgba(255,255,255,.62);
-      letter-spacing:.06em;
-      text-transform:uppercase;
-    }
+    .theme-preview-head{position:absolute;left:8px;right:8px;top:8px;height:12px;
+      border-bottom:1px solid currentColor;color:inherit;font-size:7px;font-weight:900;letter-spacing:1px;}
+    .theme-preview-sidebar{position:absolute;left:8px;top:29px;width:44px;bottom:10px;}
+    .theme-preview-sidebar i{display:block;height:10px;margin-bottom:6px;border:1px solid currentColor;opacity:.5;}
+    .theme-preview-sidebar i:first-child{opacity:1;background:currentColor;}
+    .theme-preview-screen{position:absolute;left:62px;right:8px;top:29px;height:62px;
+      border:1px solid currentColor;background:rgba(0,0,0,.5);}
+    .theme-preview-play{position:absolute;left:46%;top:24px;width:0;height:0;
+      border-top:7px solid transparent;border-bottom:7px solid transparent;border-left:11px solid currentColor;}
+    .theme-preview-lines{position:absolute;left:62px;right:28px;bottom:15px;height:12px;
+      border-top:3px solid currentColor;border-bottom:3px solid currentColor;opacity:.5;}
+    .theme-chip-name{display:block;font-size:22px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+    .theme-chip-sub{display:block;margin-top:7px;font-size:15px;color:#aab8ca;}
+    .theme-picker-help{margin-top:8px;font-size:18px;color:#becbdb;}
 .theme-prev-default{background:radial-gradient(circle at top right,#001a4d,#00050a)}
 .theme-prev-black-gold{background:#000}
 .theme-prev-graphite-gradient{background:linear-gradient(180deg,#151515 0%,#0d0d0d 34%,#090909 58%,#040404 82%,#000 100%)}
@@ -5396,7 +5356,7 @@
     </div>
     <div id="tv-color-hint" class="color-hint">
       <span class="color-pill"><span class="color-dot red"></span>ROT: Programm Guide</span>
-      <span class="color-pill"><span class="color-dot green"></span>GRUEN: Theme wechseln</span>
+      <span class="color-pill"><span class="color-dot green"></span>GRUEN: Theme-Auswahl</span>
       <span class="color-pill"><span class="color-dot yellow"></span>GELB: Favorit</span>
       <span id="tv-blue-hint" class="color-pill"><span class="color-dot blue"></span>BLAU: Markierte Bearbeiten</span>
     </div>
@@ -5407,9 +5367,10 @@
     <div id="activity-badge-text">Laedt...</div>
   </div>
 
-  <div id="theme-picker">
-    <div class="theme-picker-title">Theme Auswahl</div>
+  <div id="theme-picker" role="dialog" aria-modal="true" aria-labelledby="theme-picker-title" aria-hidden="true">
+    <div id="theme-picker-title" class="theme-picker-title">Dein Design</div>
     <div id="theme-picker-row" class="theme-picker-row"></div>
+    <div class="theme-picker-help">Links / Rechts: auswählen · OK: übernehmen · Zurück / Grün: schließen · Touch: antippen</div>
   </div>
 
   <!-- VOD VIEW -->
@@ -5913,28 +5874,72 @@ function applyTheme(mode){
 function renderThemePicker(){
   var host=$("theme-picker-row");
   if(!host) return;
+  var oldScroll=host.scrollLeft || 0;
   var current=normalizeThemeMode(themeMode);
+  var accents={"default":"#00d2ff","black-gold":"#ffcf5c","graphite-gradient":"#ddd","deep-black":"#aaa","black-edition":"#b9d8ff","neon-blue":"#46bcff","intro-night":"#77b6da","emerald-night":"#74f3c7","sunset-copper":"#ffb579","obsidian-gold":"#ffcb66"};
   var html="";
   for(var i=0;i<THEME_ORDER.length;i++){
     var key=THEME_ORDER[i];
     var label=String(THEME_LABELS[key]||key);
-    html += '<div class="theme-chip'+(themePickerIdx===i?' focused':'')+(current===key?' active':'')+'" data-idx="'+i+'">'+
-      '<div class="theme-chip-preview theme-prev-'+esc(key)+'"></div>'+
-      '<div class="theme-chip-name">'+esc(label)+'</div>'+
-      '<div class="theme-chip-sub">Theme '+String(i+1)+'</div>'+
-    '</div>';
+    html += '<button type="button" class="theme-chip'+(themePickerIdx===i?' focused':'')+(current===key?' active':'')+'" data-idx="'+i+'" aria-pressed="'+(current===key?'true':'false')+'">'+
+      '<span class="theme-chip-preview theme-prev-'+esc(key)+'" style="color:'+accents[key]+'" aria-hidden="true">'+
+        '<span class="theme-preview-head">IPTV BLACK</span>'+
+        '<span class="theme-preview-sidebar"><i></i><i></i><i></i><i></i></span>'+
+        '<span class="theme-preview-screen"><i class="theme-preview-play"></i></span>'+
+        '<span class="theme-preview-lines"></span>'+
+      '</span>'+
+      '<span class="theme-chip-name">'+esc(label)+'</span>'+
+      '<span class="theme-chip-sub">'+(current===key?'Aktuell ausgewählt':'Theme '+String(i+1))+'</span>'+
+    '</button>';
   }
   host.innerHTML=html;
+  host.scrollLeft=oldScroll;
+  var selected=host.children[themePickerIdx];
+  if(selected){
+    var box=host.getBoundingClientRect(),card=selected.getBoundingClientRect();
+    if(card.left<box.left+6) host.scrollLeft-=box.left+6-card.left;
+    else if(card.right>box.right-6) host.scrollLeft+=card.right-box.right+6;
+  }
+}
+function handleThemePickerClick(event){
+  if(!themePickerActive) return;
+  var host=$("theme-picker-row"),target=event.target;
+  while(target && target!==host){
+    if(target.classList && target.classList.contains("theme-chip")){
+      var idx=Number(target.getAttribute("data-idx"));
+      if(isFinite(idx) && Math.floor(idx)===idx && idx>=0 && idx<THEME_ORDER.length){
+        themePickerIdx=idx;
+        confirmThemePicker();
+      }
+      return;
+    }
+    target=target.parentNode;
+  }
+}
+function confirmThemePicker(){
+  applyThemeFromPicker();
+  closeThemePicker();
+  if(epgGuideActive) renderEpgGuide();
+  updateUI();
 }
 function openThemePicker(){
   themePickerActive=true;
   themePickerIdx=Math.max(0, THEME_ORDER.indexOf(normalizeThemeMode(themeMode)));
-  if($("theme-picker")) $("theme-picker").classList.add("active");
+  var panel=$("theme-picker"),host=$("theme-picker-row");
+  if(host) host.onclick=handleThemePickerClick;
+  if(panel){
+    panel.classList.add("active");
+    panel.setAttribute("aria-hidden","false");
+  }
   renderThemePicker();
 }
 function closeThemePicker(){
   themePickerActive=false;
-  if($("theme-picker")) $("theme-picker").classList.remove("active");
+  var panel=$("theme-picker");
+  if(panel){
+    panel.classList.remove("active");
+    panel.setAttribute("aria-hidden","true");
+  }
 }
 function applyThemeFromPicker(){
   themePickerIdx=clamp(themePickerIdx,0,THEME_ORDER.length-1);
@@ -22756,9 +22761,10 @@ document.addEventListener("keydown", function(e){
   lastUserNavTs=Date.now();
   startPlayHoldDetect(e);
   if(themePickerActive){
-    if(k===KEY.LEFT){ themePickerIdx=clamp(themePickerIdx-1,0,THEME_ORDER.length-1); applyThemeFromPicker(); updateUI(); return; }
-    if(k===KEY.RIGHT){ themePickerIdx=clamp(themePickerIdx+1,0,THEME_ORDER.length-1); applyThemeFromPicker(); updateUI(); return; }
-    if(k===KEY.ENTER){ closeThemePicker(); updateUI(); return; }
+    if(e && typeof e.preventDefault==="function") e.preventDefault();
+    if(k===KEY.LEFT || k===KEY.UP){ themePickerIdx=clamp(themePickerIdx-1,0,THEME_ORDER.length-1); renderThemePicker(); return; }
+    if(k===KEY.RIGHT || k===KEY.DOWN){ themePickerIdx=clamp(themePickerIdx+1,0,THEME_ORDER.length-1); renderThemePicker(); return; }
+    if(k===KEY.ENTER){ confirmThemePicker(); return; }
     if(k===KEY.BACK_1 || k===KEY.BACK_2 || k===27 || k===KEY.COLOR_GREEN){ closeThemePicker(); updateUI(); return; }
     return;
   }
@@ -22772,7 +22778,7 @@ document.addEventListener("keydown", function(e){
 
   if(epgGuideActive){
     if(k===KEY.BACK_1 || k===KEY.BACK_2 || isRedKey(e)){ closeEpgGuide(); return; }
-    if(k===KEY.COLOR_GREEN){ toggleTheme(); renderEpgGuide(); return; }
+    if(k===KEY.COLOR_GREEN){ openThemePicker(); return; }
     if(k===KEY.UP){
       epgGuideIdx=clamp(epgGuideIdx-1,0,Math.max(0,epgGuideItems.length-1));
       renderEpgGuide();
@@ -23088,8 +23094,7 @@ document.addEventListener("keydown", function(e){
   // Live score quick switch + Theme
   if(area==="score" && isRedKey(e)){ loadLiveScores("football"); return; }
   if(k===KEY.COLOR_GREEN){
-    toggleTheme();
-    updateUI();
+    openThemePicker();
     return;
   }
 
