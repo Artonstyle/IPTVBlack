@@ -5370,7 +5370,7 @@
   <div id="theme-picker" role="dialog" aria-modal="true" aria-labelledby="theme-picker-title" aria-hidden="true">
     <div id="theme-picker-title" class="theme-picker-title">Dein Design</div>
     <div id="theme-picker-row" class="theme-picker-row"></div>
-    <div class="theme-picker-help">Links / Rechts: auswählen · OK: übernehmen · Zurück / Grün: schließen · Touch: antippen</div>
+    <div class="theme-picker-help">Links / Rechts: Live-Vorschau · OK: speichern · Zurück / Grün: abbrechen · Touch: übernehmen</div>
   </div>
 
   <!-- VOD VIEW -->
@@ -5851,11 +5851,12 @@ var THEME_LABELS={
 };
 var themePickerActive=false;
 var themePickerIdx=0;
+var themePickerSavedMode=null;
 function normalizeThemeMode(mode){
   var m=String(mode||"default");
   return THEME_ORDER.indexOf(m)>-1 ? m : "default";
 }
-function applyTheme(mode){
+function applyTheme(mode, persist){
   var m=normalizeThemeMode(mode);
   try{
     document.body.classList.toggle("theme-black-gold", m==="black-gold");
@@ -5867,7 +5868,7 @@ function applyTheme(mode){
     document.body.classList.toggle("theme-emerald-night", m==="emerald-night");
     document.body.classList.toggle("theme-sunset-copper", m==="sunset-copper");
     document.body.classList.toggle("theme-obsidian-gold", m==="obsidian-gold");
-    localStorage.setItem("iptv_theme_mode", m);
+    if(persist!==false) localStorage.setItem("iptv_theme_mode", m);
   }catch(ex){}
   return m;
 }
@@ -5889,7 +5890,7 @@ function renderThemePicker(){
         '<span class="theme-preview-lines"></span>'+
       '</span>'+
       '<span class="theme-chip-name">'+esc(label)+'</span>'+
-      '<span class="theme-chip-sub">'+(current===key?'Aktuell ausgewählt':'Theme '+String(i+1))+'</span>'+
+      '<span class="theme-chip-sub">'+(current===key?'Vorschau'+(themePickerSavedMode===key?' · Gespeichert':''):(themePickerSavedMode===key?'Gespeichert':'Theme '+String(i+1)))+'</span>'+
     '</button>';
   }
   host.innerHTML=html;
@@ -5918,11 +5919,13 @@ function handleThemePickerClick(event){
 }
 function confirmThemePicker(){
   applyThemeFromPicker();
-  closeThemePicker();
+  closeThemePicker(true);
   if(epgGuideActive) renderEpgGuide();
   updateUI();
 }
 function openThemePicker(){
+  if(themePickerActive) return;
+  themePickerSavedMode=normalizeThemeMode(themeMode);
   themePickerActive=true;
   themePickerIdx=Math.max(0, THEME_ORDER.indexOf(normalizeThemeMode(themeMode)));
   var panel=$("theme-picker"),host=$("theme-picker-row");
@@ -5933,7 +5936,16 @@ function openThemePicker(){
   }
   renderThemePicker();
 }
-function closeThemePicker(){
+function previewThemeFromPicker(){
+  themePickerIdx=clamp(themePickerIdx,0,THEME_ORDER.length-1);
+  themeMode=applyTheme(THEME_ORDER[themePickerIdx],false);
+  renderThemePicker();
+}
+function closeThemePicker(commit){
+  if(themePickerActive && commit!==true && themePickerSavedMode!==null){
+    themeMode=applyTheme(themePickerSavedMode,false);
+  }
+  themePickerSavedMode=null;
   themePickerActive=false;
   var panel=$("theme-picker");
   if(panel){
@@ -22762,8 +22774,8 @@ document.addEventListener("keydown", function(e){
   startPlayHoldDetect(e);
   if(themePickerActive){
     if(e && typeof e.preventDefault==="function") e.preventDefault();
-    if(k===KEY.LEFT || k===KEY.UP){ themePickerIdx=clamp(themePickerIdx-1,0,THEME_ORDER.length-1); renderThemePicker(); return; }
-    if(k===KEY.RIGHT || k===KEY.DOWN){ themePickerIdx=clamp(themePickerIdx+1,0,THEME_ORDER.length-1); renderThemePicker(); return; }
+    if(k===KEY.LEFT || k===KEY.UP){ themePickerIdx=clamp(themePickerIdx-1,0,THEME_ORDER.length-1); previewThemeFromPicker(); return; }
+    if(k===KEY.RIGHT || k===KEY.DOWN){ themePickerIdx=clamp(themePickerIdx+1,0,THEME_ORDER.length-1); previewThemeFromPicker(); return; }
     if(k===KEY.ENTER){ confirmThemePicker(); return; }
     if(k===KEY.BACK_1 || k===KEY.BACK_2 || k===27 || k===KEY.COLOR_GREEN){ closeThemePicker(); updateUI(); return; }
     return;
