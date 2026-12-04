@@ -5236,12 +5236,14 @@
     @media(prefers-reduced-motion:reduce){body.theme-light-effects .brand span{animation:none;}}
 
     /* Moving colour layers stay behind the UI. Rectangular panes never cover AVPlay. */
-    body.theme-light-effects{position:relative;z-index:0;}
+    body.theme-light-effects,body.has-custom-background{position:relative;z-index:0;}
     #theme-motion-bg{display:none;position:fixed;left:0;top:0;width:100%;height:100%;
       z-index:-1;pointer-events:none;overflow:hidden;}
-    body.theme-light-effects #theme-motion-bg{display:block;}
+    body.theme-light-effects #theme-motion-bg,body.has-custom-background #theme-motion-bg{display:block;}
     body.is-fullscreen #theme-motion-bg{display:none!important;}
-    .theme-motion-pane{position:absolute;overflow:hidden;pointer-events:none;}
+    .theme-motion-pane{position:absolute;overflow:hidden;pointer-events:none;z-index:0;}
+    .theme-wallpaper-plane{position:absolute;pointer-events:none;background-size:cover;background-position:center;background-repeat:no-repeat;}
+    body:not(.theme-light-effects) #theme-motion-bg .theme-motion-plane{display:none;}
     .theme-motion-plane{position:absolute;pointer-events:none;transform-origin:50% 50%;
       animation:themeMotionDrift 24s ease-in-out infinite alternate;}
     .theme-motion-plane-a{
@@ -5325,6 +5327,14 @@
       #theme-motion-bg .theme-scene-spark{animation:none;}
       #theme-motion-bg .theme-scene-spark{opacity:.4;}
     }
+
+    .design-hub-chip{flex-basis:300px;min-width:300px;}
+    .design-hub-themes{background:radial-gradient(ellipse at 15% 15%,#7d36be,transparent 65%),linear-gradient(135deg,#102848,#070812);}
+    .design-hub-backgrounds{background:radial-gradient(ellipse at 70% 20%,#427b9e,transparent 60%),linear-gradient(145deg,#13271c,#050b16);}
+    .design-hub-icon{display:block;text-align:center;font-size:72px;line-height:132px;color:#d7efff;text-shadow:0 0 16px rgba(100,190,255,.5);}
+    .design-background-image,.design-background-reload{background:#0b1524;}
+    .design-background-image img{display:block;width:100%;height:100%;object-fit:cover;}
+    .design-background-image.image-failed::before{content:"Bild nicht geladen";display:block;text-align:center;padding-top:48px;color:#c5cfdf;font-size:16px;}
 
 </style>
 </head>
@@ -5485,7 +5495,7 @@
     </div>
     <div id="tv-color-hint" class="color-hint">
       <span class="color-pill"><span class="color-dot red"></span>ROT: Programm Guide</span>
-      <span class="color-pill"><span class="color-dot green"></span>GRUEN: Theme-Auswahl</span>
+      <span class="color-pill"><span class="color-dot green"></span>GRUEN: Themes / Hintergrund</span>
       <span class="color-pill"><span class="color-dot yellow"></span>GELB: Favorit</span>
       <span id="tv-blue-hint" class="color-pill"><span class="color-dot blue"></span>BLAU: Markierte Bearbeiten</span>
     </div>
@@ -5985,6 +5995,11 @@ var THEME_LABELS={
 var themePickerActive=false;
 var themePickerIdx=0;
 var themePickerSavedMode=null;
+var designPickerSection="home";
+var designHubIdx=0;
+var backgroundPickerIdx=0;
+var designPickerSavedBackground="";
+var designBackgroundPickerOptions=[];
 function normalizeThemeMode(mode){
   var m=String(mode||"default");
   return THEME_ORDER.indexOf(m)>-1 ? m : "default";
@@ -6041,7 +6056,7 @@ function syncThemeMotionBackground(nativeRect){
   var body=document.body;
   if(!body) return;
   var root=$("theme-motion-bg");
-  if(!body.classList.contains("theme-light-effects")){
+  if(!body.classList.contains("theme-light-effects") && !selectedBackgroundUrl){
     if(root) root.style.display="none";
     return;
   }
@@ -6052,6 +6067,9 @@ function syncThemeMotionBackground(nativeRect){
     for(var i=0;i<4;i++){
       var pane=document.createElement("div");
       pane.className="theme-motion-pane";
+      var wallpaper=document.createElement("div");
+      wallpaper.className="theme-wallpaper-plane";
+      pane.appendChild(wallpaper);
       for(var j=0;j<2;j++){
         var plane=document.createElement("div");
         plane.className="theme-motion-plane theme-motion-plane-"+(j===0?"a":"b");
@@ -6070,6 +6088,13 @@ function syncThemeMotionBackground(nativeRect){
     });
     root.classList.toggle("motion-paused",!!document.hidden);
     themeMotionLayoutKey="";
+  }
+  if(root.__wallpaperUrl!==selectedBackgroundUrl){
+    var image=selectedBackgroundUrl?'linear-gradient(rgba(0,0,0,.4),rgba(0,0,0,.5)),url('+JSON.stringify(selectedBackgroundUrl)+')':"none";
+    for(var wallpaperIdx=0;wallpaperIdx<4;wallpaperIdx++){
+      root.children[wallpaperIdx].children[0].style.backgroundImage=image;
+    }
+    root.__wallpaperUrl=selectedBackgroundUrl;
   }
   var nativeOn=body.classList.contains("avplay-on");
   // No light surface is shown over AVPlay until its display rectangle is known.
@@ -6094,7 +6119,7 @@ function syncThemeMotionBackground(nativeRect){
     el.style.display="block";
     el.style.left=box[0]+"px";el.style.top=box[1]+"px";
     el.style.width=box[2]+"px";el.style.height=box[3]+"px";
-    for(var k=0;k<2;k++){
+    for(var k=0;k<3;k++){
       var light=el.children[k];
       light.style.left=(-box[0])+"px";light.style.top=(-box[1])+"px";
       light.style.width=width+"px";light.style.height=height+"px";
@@ -6103,6 +6128,8 @@ function syncThemeMotionBackground(nativeRect){
   themeMotionLayoutKey=key;
 }
 function renderThemePicker(){
+  if(designPickerSection==="home"){renderDesignHub();return;}
+  if(designPickerSection==="backgrounds"){renderDesignBackgrounds();return;}
   var host=$("theme-picker-row");
   if(!host) return;
   var oldScroll=host.scrollLeft || 0;
@@ -6132,16 +6159,144 @@ function renderThemePicker(){
     else if(card.right>box.right-6) host.scrollLeft+=card.right-box.right+6;
   }
 }
+function setDesignPickerText(title,help){
+  if($("theme-picker-title")) $("theme-picker-title").textContent=title;
+  if($("theme-picker-help")) $("theme-picker-help").textContent=help;
+}
+function scrollDesignPickerSelection(idx){
+  var host=$("theme-picker-row"),selected=host && host.children[idx];
+  if(!selected) return;
+  var box=host.getBoundingClientRect(),card=selected.getBoundingClientRect();
+  if(card.left<box.left+6) host.scrollLeft-=box.left+6-card.left;
+  else if(card.right>box.right-6) host.scrollLeft+=card.right-box.right+6;
+}
+function renderDesignHub(){
+  var host=$("theme-picker-row");
+  if(!host) return;
+  setDesignPickerText("Design-Auswahl","Links / Rechts: Themes oder Hintergrund auswählen · OK: öffnen · Grün / Zurück: schließen");
+  host.innerHTML='<button type="button" class="theme-chip design-hub-chip'+(designHubIdx===0?' focused':'')+'" data-idx="0">'+
+    '<span class="theme-chip-preview design-hub-themes" aria-hidden="true"><span class="design-hub-icon">◈</span></span><span class="theme-chip-name">Themes</span></button>'+
+    '<button type="button" class="theme-chip design-hub-chip'+(designHubIdx===1?' focused':'')+'" data-idx="1">'+
+    '<span class="theme-chip-preview design-hub-backgrounds" aria-hidden="true"><span class="design-hub-icon">▧</span></span><span class="theme-chip-name">Hintergrund</span></button>';
+  host.scrollLeft=0;
+}
+function designBackgroundOptions(){
+  var options=[{id:"default",url:"",name:"Theme-Hintergrund"}],seen={};
+  for(var i=0;i<bgItems.length;i++){
+    var bg=bgItems[i];
+    if(!bg || typeof bg!=="object") continue;
+    var url=normalizeBackgroundUrl(bg.url||bg.raw);
+    if(!url || seen[url]) continue;
+    seen[url]=true;
+    options.push({id:url,url:url,name:String(bg.name||"Hintergrund")});
+  }
+  var extraUrls=[themePickerActive?designPickerSavedBackground:"",selectedBackgroundUrl];
+  for(var extraIdx=0;extraIdx<extraUrls.length;extraIdx++){
+    var extraUrl=normalizeBackgroundUrl(extraUrls[extraIdx]);
+    if(extraUrl && !seen[extraUrl]){
+      seen[extraUrl]=true;
+      options.push({id:extraUrl,url:extraUrl,name:"Ausgewählter Hintergrund"});
+    }
+  }
+  options.push({id:"reload",action:bgLoading?"loading":"reload",name:bgLoading?"Wird geladen…":bgLastError?"Erneut versuchen":"Neu laden"});
+  return options;
+}
+function renderDesignBackgrounds(focusId){
+  var host=$("theme-picker-row");
+  if(!host) return;
+  var oldScroll=host.scrollLeft||0;
+  designBackgroundPickerOptions=designBackgroundOptions();
+  if(typeof focusId==="string"){
+    for(var f=0;f<designBackgroundPickerOptions.length;f++){
+      if(designBackgroundPickerOptions[f].id===focusId){backgroundPickerIdx=f;break;}
+    }
+  }
+  backgroundPickerIdx=clamp(backgroundPickerIdx,0,designBackgroundPickerOptions.length-1);
+  setDesignPickerText("Hintergrund",bgLastError?"Bilder konnten nicht aktualisiert werden: "+bgLastError+". Gespeicherte Bilder bleiben auswählbar.":"Links / Rechts: Live-Vorschau · OK: speichern · Zurück: Auswahl · Grün: abbrechen");
+  var html="";
+  for(var i=0;i<designBackgroundPickerOptions.length;i++){
+    var item=designBackgroundPickerOptions[i],active=!item.action && item.url===selectedBackgroundUrl;
+    html+='<button type="button" class="theme-chip background-choice'+(backgroundPickerIdx===i?' focused':'')+(active?' active':'')+'" data-idx="'+i+'"'+(!item.action?' aria-pressed="'+(active?'true':'false')+'"':'')+'>'+
+      '<span class="theme-chip-preview '+(item.url?'design-background-image':item.action?'design-background-reload':'theme-prev-'+esc(normalizeThemeMode(themeMode)))+'">';
+    if(item.url){
+      html+='<img src="'+esc(item.url)+'" alt="" loading="lazy" onerror="this.style.display=\'none\';this.parentNode.classList.add(\'image-failed\');" />';
+    }else if(item.action){
+      html+='<span class="design-hub-icon" aria-hidden="true">'+(item.action==="loading"?'…':'↻')+'</span>';
+    }
+    html+='</span><span class="theme-chip-name">'+esc(item.name)+'</span></button>';
+  }
+  host.innerHTML=html;
+  host.scrollLeft=oldScroll;
+  scrollDesignPickerSelection(backgroundPickerIdx);
+}
+function refreshDesignBackgroundPicker(){
+  if(!themePickerActive || designPickerSection!=="backgrounds") return;
+  var item=designBackgroundPickerOptions[backgroundPickerIdx];
+  renderDesignBackgrounds(item?item.id:undefined);
+}
+function openDesignPickerSection(section){
+  designPickerSection=section;
+  if($("theme-picker-row")) $("theme-picker-row").scrollLeft=0;
+  if(section==="themes"){
+    themePickerIdx=Math.max(0,THEME_ORDER.indexOf(normalizeThemeMode(themeMode)));
+    setDesignPickerText("Themes","Links / Rechts: Live-Vorschau · OK: speichern · Zurück: Auswahl · Grün: abbrechen");
+    renderThemePicker();
+  }else{
+    hydrateBackgroundCache();
+    backgroundPickerIdx=0;
+    renderDesignBackgrounds(selectedBackgroundUrl||"default");
+    if((!bgLoadedOnce || !bgItems.length) && !bgLoading) loadBackgroundsFromGitHub();
+  }
+}
+function moveDesignPickerSelection(delta){
+  if(designPickerSection==="home"){
+    designHubIdx=clamp(designHubIdx+delta,0,1);
+    renderDesignHub();
+  }else if(designPickerSection==="themes"){
+    themePickerIdx=clamp(themePickerIdx+delta,0,THEME_ORDER.length-1);
+    previewThemeFromPicker();
+  }else{
+    backgroundPickerIdx=clamp(backgroundPickerIdx+delta,0,designBackgroundPickerOptions.length-1);
+    var item=designBackgroundPickerOptions[backgroundPickerIdx];
+    if(item && !item.action) setBackground(item.url,false);
+    renderDesignBackgrounds();
+  }
+}
+function confirmDesignPickerChoice(){
+  if(designPickerSection==="home"){
+    openDesignPickerSection(designHubIdx===0?"themes":"backgrounds");
+    return;
+  }
+  if(designPickerSection==="themes"){confirmThemePicker();return;}
+  var item=designBackgroundPickerOptions[backgroundPickerIdx];
+  if(!item) return;
+  if(item.action){if(item.action==="reload") loadBackgroundsFromGitHub();return;}
+  if(setBackground(item.url,true)===false) return;
+  closeThemePicker(true);
+  if(epgGuideActive) renderEpgGuide();
+  updateUI();
+}
+function backDesignPicker(){
+  if(designPickerSection==="home"){closeThemePicker();updateUI();return;}
+  designHubIdx=designPickerSection==="themes"?0:1;
+  themeMode=applyTheme(themePickerSavedMode,false);
+  setBackground(designPickerSavedBackground,false);
+  designPickerSection="home";
+  renderDesignHub();
+}
 function handleThemePickerClick(event){
   if(!themePickerActive) return;
   var host=$("theme-picker-row"),target=event.target;
   while(target && target!==host){
     if(target.classList && target.classList.contains("theme-chip")){
       var idx=Number(target.getAttribute("data-idx"));
-      if(isFinite(idx) && Math.floor(idx)===idx && idx>=0 && idx<THEME_ORDER.length){
-        themePickerIdx=idx;
-        confirmThemePicker();
-      }
+      if(!isFinite(idx) || Math.floor(idx)!==idx) return;
+      var count=designPickerSection==="home"?2:designPickerSection==="themes"?THEME_ORDER.length:designBackgroundPickerOptions.length;
+      if(idx<0 || idx>=count) return;
+      if(designPickerSection==="home") designHubIdx=idx;
+      else if(designPickerSection==="themes") themePickerIdx=idx;
+      else backgroundPickerIdx=idx;
+      confirmDesignPickerChoice();
       return;
     }
     target=target.parentNode;
@@ -6156,10 +6311,13 @@ function confirmThemePicker(){
 function openThemePicker(){
   if(themePickerActive) return;
   themePickerSavedMode=normalizeThemeMode(themeMode);
+  designPickerSavedBackground=selectedBackgroundUrl;
+  designPickerSection="home";
+  designHubIdx=0;
   themePickerActive=true;
   themePickerIdx=Math.max(0, THEME_ORDER.indexOf(normalizeThemeMode(themeMode)));
   var panel=$("theme-picker"),host=$("theme-picker-row");
-  if(host) host.onclick=handleThemePickerClick;
+  if(host){host.onclick=handleThemePickerClick;host.scrollLeft=0;}
   if(panel){
     panel.classList.add("active");
     panel.setAttribute("aria-hidden","false");
@@ -6174,9 +6332,11 @@ function previewThemeFromPicker(){
 function closeThemePicker(commit){
   if(themePickerActive && commit!==true && themePickerSavedMode!==null){
     themeMode=applyTheme(themePickerSavedMode,false);
+    setBackground(designPickerSavedBackground,false);
   }
   themePickerSavedMode=null;
   themePickerActive=false;
+  designPickerSection="home";
   var panel=$("theme-picker");
   if(panel){
     panel.classList.remove("active");
@@ -6482,6 +6642,7 @@ function liveDbgTick(){
 ========================= */
 var GH_OWNER="Artonstyle", GH_REPO="IPTVBlack", GH_BG_DIR="hintergrund";
 var bgItems=[];
+var selectedBackgroundUrl=readSavedBackground();
 var bgLoadedOnce=false;
 var bgLoading=false;
 var bgLastError="";
@@ -14910,9 +15071,11 @@ function applyFsQuickMenuMode(){
 
 /* Background */
 function loadBackgroundsFromGitHub(){
+  if(bgLoading) return;
   bgLoadedOnce=true;
   bgLoading=true;
   bgLastError="";
+  refreshDesignBackgroundPicker();
   if(isSetupMenu() && tabIdx===2) renderSetupTabPreview();
   var url="https://api.github.com/repos/"+encodeURIComponent(GH_OWNER)+"/"+encodeURIComponent(GH_REPO)+"/contents/"+encodeURIComponent(GH_BG_DIR)+"?"+nowBust();
   fetch(url)
@@ -14937,6 +15100,7 @@ function loadBackgroundsFromGitHub(){
       bgLoading=false;
       bgLastError = bgItems.length ? "" : "Keine Bilder im Ordner gefunden";
       try{ localStorage.setItem("iptv_bg_items_cache", JSON.stringify(bgItems)); }catch(exCache){}
+      refreshDesignBackgroundPicker();
 
       if(isSetupMenu() && tabIdx===2){
         renderSetupTabPreview();
@@ -14948,6 +15112,7 @@ function loadBackgroundsFromGitHub(){
       var cached=[];
       try{ cached=JSON.parse(localStorage.getItem("iptv_bg_items_cache")||"[]"); }catch(ex2){ cached=[]; }
       bgItems=Array.isArray(cached)?cached:[];
+      refreshDesignBackgroundPicker();
       if(isSetupMenu() && tabIdx===2){
         renderSetupTabPreview();
       }
@@ -14960,16 +15125,35 @@ function hydrateBackgroundCache(){
     bgItems=cached;
   }
 }
-function setBackground(url){
-  if(!url){
-    document.body.style.backgroundImage="";
-    document.body.style.background="radial-gradient(circle at top right,#001a4d,#00050a)";
-    return;
+function normalizeBackgroundUrl(url){
+  var value=String(url||"").trim();
+  return /^https?:\/\/[^\s]+$/i.test(value)?value:"";
+}
+function readSavedBackground(){
+  try{return normalizeBackgroundUrl(localStorage.getItem("iptv_background_url")||"");}catch(ex){return "";}
+}
+function setBackground(url,persist){
+  var value=normalizeBackgroundUrl(url);
+  if(url && !value) return false;
+  if(persist!==false){
+    try{
+      if(value) localStorage.setItem("iptv_background_url",value);
+      else localStorage.removeItem("iptv_background_url");
+    }catch(ex){
+      if($("info-box")) $("info-box").textContent="Hintergrund konnte nicht gespeichert werden. Bitte Speicherplatz prüfen.";
+      return false;
+    }
   }
-  document.body.style.backgroundImage =
-    "linear-gradient(rgba(0,0,0,.45), rgba(0,0,0,.55)), url('"+url+"?"+nowBust()+"')";
-  document.body.style.backgroundSize="cover";
-  document.body.style.backgroundPosition="center";
+  selectedBackgroundUrl=value;
+  // The wallpaper is painted in the same clipped background layer as the lights.
+  // Clearing legacy inline backgrounds also lets the selected theme show after reset.
+  document.body.style.removeProperty("background");
+  document.body.style.removeProperty("background-image");
+  document.body.style.removeProperty("background-size");
+  document.body.style.removeProperty("background-position");
+  document.body.classList.toggle("has-custom-background",!!value);
+  syncThemeMotionBackground();
+  return true;
 }
 function renderBGTab(){
   var host=$("content-body");
@@ -23005,10 +23189,11 @@ document.addEventListener("keydown", function(e){
   startPlayHoldDetect(e);
   if(themePickerActive){
     if(e && typeof e.preventDefault==="function") e.preventDefault();
-    if(k===KEY.LEFT || k===KEY.UP){ themePickerIdx=clamp(themePickerIdx-1,0,THEME_ORDER.length-1); previewThemeFromPicker(); return; }
-    if(k===KEY.RIGHT || k===KEY.DOWN){ themePickerIdx=clamp(themePickerIdx+1,0,THEME_ORDER.length-1); previewThemeFromPicker(); return; }
-    if(k===KEY.ENTER){ confirmThemePicker(); return; }
-    if(k===KEY.BACK_1 || k===KEY.BACK_2 || k===27 || k===KEY.COLOR_GREEN){ closeThemePicker(); updateUI(); return; }
+    if(k===KEY.LEFT || k===KEY.UP){moveDesignPickerSelection(-1);return;}
+    if(k===KEY.RIGHT || k===KEY.DOWN){moveDesignPickerSelection(1);return;}
+    if(k===KEY.ENTER){confirmDesignPickerChoice();return;}
+    if(k===KEY.COLOR_GREEN){closeThemePicker();updateUI();return;}
+    if(k===KEY.BACK_1 || k===KEY.BACK_2 || k===27){backDesignPicker();return;}
     return;
   }
   var introEl=$("app-intro");
@@ -25203,6 +25388,7 @@ function showAppIntro(){
   setInterval(liveDbgTick, 1000);
 
   hydrateBackgroundCache();
+  setBackground(selectedBackgroundUrl,false);
   loadBackgroundsFromGitHub();
 
   $("vod-cat-search").value = vodCatQuery;
