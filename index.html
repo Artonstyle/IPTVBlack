@@ -5369,6 +5369,26 @@
     .layout-preview-player{position:absolute;left:152px;right:10px;top:30px;height:62px;background:radial-gradient(ellipse,#154a79,#01050b);border:1px solid #48b9eb;}
     .layout-preview-2 .layout-preview-player{left:82px;height:86px;}
 
+    /* Cinema: large screen left, one navigation column right. */
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) header{height:112px;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) main{height:968px;padding:24px 40px;gap:28px;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view{gap:28px!important;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .column{order:1;width:360px!important;flex:0 0 360px;min-width:0;border-radius:20px;}
+    body.tv-layout-3-active:not(.tv-layout-show-channels):not(.is-fullscreen):not(.epg-guide-on) #tv-channel-column{display:none!important;}
+    body.tv-layout-3-active.tv-layout-show-channels:not(.is-fullscreen):not(.epg-guide-on) #tv-category-column{display:none!important;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .player-side{order:0;position:relative;flex:1;min-width:0;gap:16px;padding:0!important;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .player-side > #video-box{height:790px;flex:0 0 790px;border-radius:0!important;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info{display:flex;flex-direction:row;align-items:center;gap:20px;min-height:94px;padding:0 18px;border:1px solid rgba(255,255,255,.12);border-radius:16px;background:rgba(0,0,0,.4);}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info .live-indicator{flex:0 0 auto;margin:0;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info .epg-box{flex:1;min-width:0;max-width:100%;margin:0;padding:8px 0;background:transparent;border:0;font-size:18px;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info #info-box{position:absolute;left:20px;right:20px;top:720px;max-height:58px;overflow:hidden;padding:8px 14px;font-size:20px;border-radius:8px;background:rgba(0,0,0,.78);pointer-events:none;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .column .cat-entry,body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .column .chan-entry{height:60px;margin-bottom:8px;padding:14px 16px;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-channel-column .tv-layout-back{display:block;flex:0 0 auto;margin:10px 14px 0;padding:8px 12px;border:1px solid rgba(255,255,255,.25);border-radius:10px;background:rgba(0,0,0,.4);color:var(--neon-cyan);font:inherit;font-size:18px;text-align:left;cursor:pointer;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .epg-line{font-size:18px;}
+    body.tv-layout-3-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .epg-progress{height:6px;margin-top:6px;}
+    .layout-preview-3 .layout-preview-cats{left:auto;right:10px;width:50px;}
+    .layout-preview-3 .layout-preview-player{left:10px;right:70px;height:86px;}
+
 </style>
 </head>
 
@@ -6204,17 +6224,23 @@ function renderThemePicker(){
   }
 }
 function readSavedTvLayout(){
-  try{return localStorage.getItem("iptv_tv_layout")==="2"?"2":"1";}catch(ex){return "1";}
+  try{return ["1","2","3"].indexOf(localStorage.getItem("iptv_tv_layout"))>=0?localStorage.getItem("iptv_tv_layout"):"1";}catch(ex){return "1";}
 }
 function isTvLayout2Active(){
   var view=$("tv-view");
   return tvLayoutMode==="2" && tvLayoutViewMode==="tv" && !!view && view.style.display==="flex";
 }
+function isTvLayout3Active(){
+  var view=$("tv-view");
+  return tvLayoutMode==="3" && tvLayoutViewMode==="tv" && !!view && view.style.display==="flex";
+}
+function isTvSingleColumnLayout(){return isTvLayout2Active() || isTvLayout3Active();}
 function syncTvLayout(forceGeometry){
-  var active=isTvLayout2Active(),body=document.body;
+  var active2=isTvLayout2Active(),active3=isTvLayout3Active(),active=active2||active3,body=document.body;
   if(!body) return;
-  var changed=body.classList.contains("tv-layout-2-active")!==active;
-  setUiClassIfChanged(body,"tv-layout-2-active",active);
+  var changed=body.classList.contains("tv-layout-2-active")!==active2 || body.classList.contains("tv-layout-3-active")!==active3;
+  setUiClassIfChanged(body,"tv-layout-2-active",active2);
+  setUiClassIfChanged(body,"tv-layout-3-active",active3);
   if(active){
     if(area==="cats") tvLayoutListMode="cats";
     else if(area==="chans") tvLayoutListMode="chans";
@@ -6225,7 +6251,7 @@ function syncTvLayout(forceGeometry){
   }
 }
 function applyTvLayout(mode,persist){
-  var value=mode==="2"?"2":"1";
+  var value=mode==="2" || mode==="3"?mode:"1";
   if(persist!==false){
     try{localStorage.setItem("iptv_tv_layout",value);}catch(ex){
       if($("info-box")) $("info-box").textContent="Layout konnte nicht gespeichert werden.";
@@ -6242,7 +6268,7 @@ function tvLayoutScale(){
   return 1920/Math.max(1,width);
 }
 function tvLayoutMiniRect(rect){
-  if(isTvLayout2Active() && !epgGuideActive && rect && rect.width>0 && rect.height>0){
+  if(isTvSingleColumnLayout() && !epgGuideActive && rect && rect.width>0 && rect.height>0){
     // AVPlay always uses 1920x1080 coordinates, independently of the CSS viewport.
     // https://developer.samsung.com/smarttv/develop/api-references/samsung-product-api-references/avplay-api.html
     var scale=tvLayoutScale();
@@ -6254,7 +6280,7 @@ function tvLayoutMiniRect(rect){
   return AVPLAY_MINI_RECT;
 }
 function tvLayoutHoleRect(rect){
-  if(isTvLayout2Active() && !epgGuideActive && !isFullscreen){
+  if(isTvSingleColumnLayout() && !epgGuideActive && !isFullscreen){
     var scale=tvLayoutScale();
     return {x:rect.x/scale,y:rect.y/scale,w:rect.w/scale,h:rect.h/scale};
   }
@@ -6265,12 +6291,12 @@ function renderTvLayoutPicker(){
   if(!host) return;
   setDesignPickerText("TV-Layout","Links / Rechts: Live-Vorschau im TV-Bereich · OK: speichern · Zurück: Auswahl · Grün: abbrechen");
   var html="";
-  for(var i=0;i<2;i++){
+  for(var i=0;i<3;i++){
     html+='<button type="button" class="theme-chip layout-choice'+(layoutPickerIdx===i?' focused':'')+(tvLayoutMode===String(i+1)?' active':'')+'" data-idx="'+i+'" aria-pressed="'+(tvLayoutMode===String(i+1)?'true':'false')+'">'+
       '<span class="theme-chip-preview layout-preview layout-preview-'+(i+1)+'" aria-hidden="true">'+
       '<span class="layout-preview-menu"></span><span class="layout-preview-cats"></span>'+
       (i===0?'<span class="layout-preview-chans"></span>':'')+'<span class="layout-preview-player"></span></span>'+
-      '<span class="theme-chip-name">'+(i===0?'Layout 1 · Original':'Layout 2 · Großer Player')+'</span></button>';
+      '<span class="theme-chip-name">'+(['Layout 1 · Original','Layout 2 · Großer Player','Layout 3 · Cinema'][i])+'</span></button>';
   }
   host.innerHTML=html;
   scrollDesignPickerSelection(layoutPickerIdx);
@@ -6285,7 +6311,7 @@ function dispatchTvLayoutKey(key){
 function installTvLayoutPointerControls(){
   var cats=$("cat-list"),chans=$("chan-list"),back=$("tv-layout-back");
   function activate(event){
-    if(!isTvLayout2Active() || isFullscreen || epgGuideActive || themePickerActive ||
+    if(!isTvSingleColumnLayout() || isFullscreen || epgGuideActive || themePickerActive ||
        editMenuActive || moveModeActive || vkActive || pinModalActive || renameModalActive ||
        quickInputActive || confirmModalActive) return;
     var target=event.target;
@@ -6314,7 +6340,7 @@ function installTvLayoutPointerControls(){
   if(cats && !cats.__layoutPointerBound){cats.addEventListener("click",activate);cats.__layoutPointerBound=true;}
   if(chans && !chans.__layoutPointerBound){chans.addEventListener("click",activate);chans.__layoutPointerBound=true;}
   if(back) back.onclick=function(event){
-    if(!isTvLayout2Active() || isFullscreen || epgGuideActive || themePickerActive ||
+    if(!isTvSingleColumnLayout() || isFullscreen || epgGuideActive || themePickerActive ||
        editMenuActive || moveModeActive || vkActive || pinModalActive || renameModalActive ||
        quickInputActive || confirmModalActive) return;
     if(event){event.preventDefault();event.stopPropagation();}
@@ -6477,7 +6503,7 @@ function openDesignPickerSection(section){
     setDesignPickerText("Themes","Links / Rechts: Live-Vorschau · OK: speichern · Zurück: Auswahl · Grün: abbrechen");
     renderThemePicker();
   }else if(section==="layouts"){
-    layoutPickerIdx=tvLayoutMode==="2"?1:0;
+    layoutPickerIdx=Number(tvLayoutMode)-1;
     renderTvLayoutPicker();
   }else{
     hydrateBackgroundCache();
@@ -6494,8 +6520,8 @@ function moveDesignPickerSelection(delta){
     themePickerIdx=clamp(themePickerIdx+delta,0,THEME_ORDER.length-1);
     previewThemeFromPicker();
   }else if(designPickerSection==="layouts"){
-    layoutPickerIdx=clamp(layoutPickerIdx+delta,0,1);
-    applyTvLayout(layoutPickerIdx===0?"1":"2",false);
+    layoutPickerIdx=clamp(layoutPickerIdx+delta,0,2);
+    applyTvLayout(String(layoutPickerIdx+1),false);
     renderTvLayoutPicker();
   }else{
     backgroundPickerIdx=clamp(backgroundPickerIdx+delta,0,designBackgroundPickerOptions.length-1);
@@ -6511,7 +6537,7 @@ function confirmDesignPickerChoice(){
   }
   if(designPickerSection==="themes"){confirmThemePicker();return;}
   if(designPickerSection==="layouts"){
-    if(applyTvLayout(layoutPickerIdx===0?"1":"2",true)===false) return;
+    if(applyTvLayout(String(layoutPickerIdx+1),true)===false) return;
     closeThemePicker(true);
     updateUI();
     return;
@@ -6540,7 +6566,7 @@ function handleThemePickerClick(event){
     if(target.classList && target.classList.contains("theme-chip")){
       var idx=Number(target.getAttribute("data-idx"));
       if(!isFinite(idx) || Math.floor(idx)!==idx) return;
-      var count=designPickerSection==="home"?3:designPickerSection==="themes"?THEME_ORDER.length:designPickerSection==="layouts"?2:designBackgroundPickerOptions.length;
+      var count=designPickerSection==="home"?3:designPickerSection==="themes"?THEME_ORDER.length:designPickerSection==="layouts"?3:designBackgroundPickerOptions.length;
       if(idx<0 || idx>=count) return;
       if(designPickerSection==="home") designHubIdx=idx;
       else if(designPickerSection==="themes") themePickerIdx=idx;
@@ -25364,7 +25390,7 @@ if(tabIdx===7) epgSrcPage=0;
         selectedCatIdx=catIdx;
         var keyT = categoriesModel[catIdx] ? categoriesModel[catIdx].key : "ALL";
         if(tvCountryBrowseMode){
-          if(isTvLayout2Active()) area="cats";
+          if(isTvSingleColumnLayout()) area="cats";
           if(keyT==="__COUNTRY_RESET__"){
             resetTvCountryFilters();
             return;
@@ -25379,7 +25405,7 @@ if(tabIdx===7) epgSrcPage=0;
             filterCategory(keyT);
             scheduleChannelPreview();
             updateUI();
-          }, function(){if(isTvLayout2Active()){area="cats";updateUI();}});
+          }, function(){if(isTvSingleColumnLayout()){area="cats";updateUI();}});
           return;
         }
         filterCategory(keyT);
