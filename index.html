@@ -5226,23 +5226,16 @@
 
 
 
-    /* Opaque corner paint also covers the rectangular native AVPlay plane.
-       Keep it outside CSS overflow clipping; it is never rebuilt on focus changes. */
-    body.avplay-on:not(.is-fullscreen) #video-box{overflow:visible;}
-    .mini-corner-mask{display:none;position:absolute;width:40px;height:40px;z-index:60;pointer-events:none;
-      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath fill='%2300050a' d='M0 0H40A40 40 0 0 0 0 40Z'/%3E%3C/svg%3E");
-      background-size:40px 40px;background-repeat:no-repeat;}
-    body.avplay-on:not(.is-fullscreen) #video-box > .mini-corner-mask{display:block;}
-    .mini-corner-tl{top:-2px;left:-2px;}
-    .mini-corner-tr{top:-2px;right:-2px;transform:rotate(90deg);}
-    .mini-corner-br{bottom:-2px;right:-2px;transform:rotate(180deg);}
-    .mini-corner-bl{bottom:-2px;left:-2px;transform:rotate(270deg);}
-    body.theme-black-gold .mini-corner-mask,
-    body.theme-graphite-gradient .mini-corner-mask,
-    body.theme-deep-black .mini-corner-mask{
-      background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath fill='%23000' d='M0 0H40A40 40 0 0 0 0 40Z'/%3E%3C/svg%3E");
+    /* AVPlay paints a rectangular native video plane. Keep its mini-player
+       frame rectangular too, avoiding rounded/rectangular corner changes on redraw. */
+    body.avplay-on:not(.is-fullscreen) #video-box{
+      border-radius:0!important;
+      overflow:hidden!important;
     }
-    body.avplay-on #epg-guide-mini-host #video-box > .mini-corner-mask{display:none;}
+    body.avplay-on:not(.is-fullscreen) #video-box .mini-load,
+    body.avplay-on:not(.is-fullscreen) #video-box .mini-idle{
+      border-radius:0!important;
+    }
 
 </style>
 </head>
@@ -5341,10 +5334,6 @@
 
     <div class="player-side">
       <div id="video-box" class="mini-player-container" data-player-role="mini"><div id="mini-player-id-anchor" style="display:none"></div>
-          <span class="mini-corner-mask mini-corner-tl" aria-hidden="true"></span>
-          <span class="mini-corner-mask mini-corner-tr" aria-hidden="true"></span>
-          <span class="mini-corner-mask mini-corner-br" aria-hidden="true"></span>
-          <span class="mini-corner-mask mini-corner-bl" aria-hidden="true"></span>
         <video id="video-player" autoplay playsinline></video>
         <div id="mini-idle" class="mini-idle">
           <div class="mini-idle-inner">
