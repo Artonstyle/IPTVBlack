@@ -5659,6 +5659,17 @@
     body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .epg-progress{height:9px;}
     body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-color-hint{bottom:14px;left:48px;right:48px;justify-content:flex-start;background:rgba(0,8,19,.78);border:0;}
 
+    /* Reference perspective: tilt the category panel, keep native AVPlay rectangular. */
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view{perspective:2200px;perspective-origin:50% 50%;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-category-column{transform:perspective(2200px) rotateY(10deg);transform-origin:center center;backface-visibility:hidden;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-channel-column{transform:none;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .player-side{padding:42px 25px 14px!important;gap:14px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .player-side::before{content:"";position:absolute;left:1px;right:1px;top:0;height:485px;border:0;box-shadow:none;background:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221000%22%20height%3D%22500%22%20viewBox%3D%220%200%201000%20500%22%20preserveAspectRatio%3D%22none%22%3E%0A%3Cpath%20d%3D%22M12%2030%20L48%2020%20L925%203%20L985%2028%20L985%20451%20L951%20490%20L47%20490%20L12%20455%20Z%22%20fill%3D%22none%22%20stroke%3D%22%23ffb331%22%20stroke-width%3D%224%22%20vector-effect%3D%22non-scaling-stroke%22%2F%3E%0A%3Cpath%20d%3D%22M23%2037%20L54%2029%20L923%2015%20L974%2036%20L974%20443%20L945%20478%20L53%20478%20L23%20447%20Z%22%20fill%3D%22none%22%20stroke%3D%22%23ffe0a2%22%20stroke-width%3D%222%22%20vector-effect%3D%22non-scaling-stroke%22%2F%3E%0A%3Cpath%20d%3D%22M22%2090%20L22%2040%20L54%2032%20M68%2023%20L190%2020%20M790%2010%20L922%206%20M979%20348%20L979%20451%20L948%20485%20M75%20484%20L175%20484%22%20fill%3D%22none%22%20stroke%3D%22%23ffda79%22%20stroke-width%3D%227%22%20vector-effect%3D%22non-scaling-stroke%22%2F%3E%0A%3Cpath%20d%3D%22M45%2027%20L175%2025%20L189%2030%20M757%2033%20L861%2029%20L880%2018%20M52%20468%20L157%20468%20L171%20458%20M801%20468%20L918%20468%20L933%20454%22%20fill%3D%22none%22%20stroke%3D%22%23fff1ba%22%20stroke-width%3D%223%22%20vector-effect%3D%22non-scaling-stroke%22%2F%3E%3C%2Fsvg%3E") center center / 100% 100% no-repeat;z-index:5;pointer-events:none;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .player-side > #video-box{height:405px;flex:0 0 405px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info{margin-top:16px;transform:perspective(2200px) rotateY(-6deg);transform-origin:left center;border:1px solid rgba(42,219,255,.82);box-shadow:0 0 8px rgba(0,193,255,.35),inset 0 0 8px rgba(13,145,220,.15);}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info #info-box{left:10px;right:10px;bottom:calc(100% + 28px);}
+    @media (prefers-reduced-motion:reduce){body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-category-column,body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info{transform:none;}}
+
 </style>
 </head>
 
