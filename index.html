@@ -6011,6 +6011,12 @@
       box-shadow:0 0 7px rgba(255,171,32,.8),0 0 16px rgba(204,24,16,.55);
     }
 
+    /* Opened section remains visible; keyboard focus may move independently. */
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.fan-opened,body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.fan-opened{color:#ffd675;text-shadow:0 0 10px rgba(255,172,40,.75),0 2px 5px rgba(0,0,0,.9);}
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.fan-opened::after,body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.fan-opened::after{opacity:1;background:linear-gradient(90deg,transparent,#ffb62e 25%,#ffe39a 50%,#ffb62e 75%,transparent);box-shadow:0 0 7px rgba(255,171,32,.8),0 0 16px rgba(204,24,16,.55);}
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused:not(.fan-opened),body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused:not(.fan-opened){color:#fff;text-shadow:0 0 10px rgba(255,255,255,.8),0 2px 5px #000;}
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused:not(.fan-opened)::after,body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused:not(.fan-opened)::after{opacity:1;background:linear-gradient(90deg,transparent,#fff3d4,transparent);box-shadow:0 0 8px rgba(255,245,210,.8);}
+
 </style>
 </head>
 
@@ -7597,6 +7603,8 @@ var MENU_DEFAULTS=[
 var menuAlias = JSON.parse(localStorage.getItem("iptv_menu_alias")||"{}");
 var menuOrder = JSON.parse(localStorage.getItem("iptv_menu_order")||"[]");
 var menuItems = [];
+// The opened section is separate from the item currently highlighted in the menu.
+var fanOpenedMenuKey = "tv";
 var themeMode = normalizeThemeMode(localStorage.getItem("iptv_theme_mode")||"default");
 
 var categoriesModel=[], allChannels=[], currentChannels=[];
@@ -10543,6 +10551,7 @@ function setMenuView(idx){
   rememberVodNavState();
   menuIdx=idx;
   var key=currentMenuKey();
+  fanOpenedMenuKey=key;
   if(key!=="sport") closeSportLiveOverlay();
   var blueHint=$("tv-blue-hint");
   if(blueHint) blueHint.innerHTML='<span class="color-dot blue"></span>'+(key==="sport" ? "BLAU: Live Spiele" : "BLAU: Markierte Bearbeiten");
@@ -23873,8 +23882,15 @@ function initQRConnect() {
 ========================= */
 var uiUpdateQueued=false;
 var uiUpdateForceQueued=false;
+function updateFanActiveMenu(){
+  for(var i=0;i<MENU_LEN;i++){
+    var item=$("m"+i);
+    if(item) setUiClassIfChanged(item,"fan-opened",tvLayoutMode==="8" && menuKeyAt(i)===fanOpenedMenuKey);
+  }
+}
 function runUpdateUI(){
   syncTvLayout();
+  updateFanActiveMenu();
   updateActivityBadge();
   for(var i=0;i<MENU_LEN;i++){
     var menuEl=$("m"+i);
