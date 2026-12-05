@@ -5627,6 +5627,38 @@
     @keyframes holoFocusPulse{from{box-shadow:inset 0 0 5px rgba(255,186,67,.3),0 0 4px rgba(255,155,35,.3);}to{box-shadow:inset 0 0 10px rgba(255,201,87,.65),0 0 12px rgba(255,169,50,.6);}}
     @media (prefers-reduced-motion:reduce){body.tv-layout-6-active .theme-wallpaper-plane,body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #menu,body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused,body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .cat-entry.focused,body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .chan-entry.focused{animation:none!important;}}
 
+    /* Reference 1: logo, navigation and clock share one header row. */
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) header{height:170px;padding:24px 48px;display:flex;align-items:center;gap:32px;background:linear-gradient(180deg,rgba(0,4,12,.87),rgba(1,10,26,.42));border-bottom:2px solid rgba(30,209,255,.55);}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) .brand{position:relative;left:auto;top:auto;width:410px;flex:0 0 410px;padding-left:52px;font-size:43px;letter-spacing:0;font-style:normal;color:#ffdf91;text-shadow:0 2px 0 #604218,0 0 18px rgba(255,168,45,.4);}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) .brand span{color:#ffdc86;font-style:normal;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) .brand::before{left:0;top:-8px;color:#ffce6c;text-shadow:0 0 14px #ffae21;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) .brand::after{color:#a1ecff;letter-spacing:9px;font-size:14px;text-align:center;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) .header-right{position:static;flex:1;min-width:0;width:auto;margin:0;display:flex;gap:24px;align-items:center;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #menu{flex:1;min-width:0;width:auto;margin:0;padding:4px;gap:0;animation:none;border:1px solid rgba(34,183,236,.55);border-radius:8px;background:rgba(1,10,25,.92);}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item{flex:1;display:flex;flex-direction:column;justify-content:center;gap:4px;height:85px;min-width:0;padding:5px 3px;border:0;border-right:1px solid rgba(52,164,203,.18);border-radius:4px;background:transparent;font-size:16px;letter-spacing:0;text-align:center;color:#e3f7ff;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item::before{width:28px;height:28px;flex:0 0 28px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused{border:1px solid #ffcf6d;background:linear-gradient(145deg,rgba(93,56,17,.92),rgba(15,13,16,.95));box-shadow:inset 0 0 12px rgba(255,190,69,.45),0 0 12px rgba(255,155,25,.65);}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) .time-date-block{position:static;flex:0 0 170px;padding-left:20px;border-left:2px solid #ffcc70;text-align:right;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) .clock-text{font-size:42px;line-height:1;color:#d9f3ff;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) .date-text{font-size:15px;margin-top:5px;color:#d6eafa;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) main{height:910px;padding:20px 36px 68px;gap:20px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view{gap:20px!important;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-category-column{width:430px!important;flex:0 0 430px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-channel-column{width:600px!important;flex:0 0 600px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .column{padding:10px 12px 12px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .column-header{height:72px;flex-basis:72px;padding:15px 20px;font-size:26px;letter-spacing:3px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .column .cat-entry,body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .column .chan-entry{height:61px;margin-bottom:7px;padding:11px 14px;font-size:23px;border-radius:4px;background:linear-gradient(100deg,rgba(2,21,39,.88),rgba(7,32,49,.68));}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .cat-entry.focused,body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .chan-entry.focused{border:2px solid #ffd678;background:linear-gradient(100deg,rgba(93,57,14,.94),rgba(32,23,13,.9));color:#fff;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .player-side{padding:12px!important;gap:14px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .player-side::before{content:"";position:absolute;left:2px;right:2px;top:2px;height:458px;box-sizing:border-box;border:3px solid #ffc962;box-shadow:inset 0 0 0 2px rgba(255,227,150,.7),0 0 13px rgba(255,178,41,.65);pointer-events:none;z-index:5;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .player-side > #video-box{height:438px;flex:0 0 438px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info{gap:8px;padding:12px;border:1px solid rgba(36,218,255,.65);background:linear-gradient(120deg,rgba(4,27,47,.87),rgba(5,13,32,.8));}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info .epg-box{padding:10px 12px;border:0;background:transparent;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .epg-channel{font-size:27px;color:#f2faff;letter-spacing:0;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .epg-line{font-size:21px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .epg-progress{height:9px;}
+    body.tv-layout-6-active:not(.is-fullscreen):not(.epg-guide-on) #tv-color-hint{bottom:14px;left:48px;right:48px;justify-content:flex-start;background:rgba(0,8,19,.78);border:0;}
+
 </style>
 </head>
 
