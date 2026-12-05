@@ -5988,6 +5988,29 @@
       background:linear-gradient(90deg,transparent,#fff0ac,transparent);opacity:.95;
     }
 
+    /* Fan navigation option 2: text and a single luminous focus line. */
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu,body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu{background:transparent;border:0;box-shadow:none;gap:6px;overflow:visible;}
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item,body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item{
+      position:relative;overflow:visible;display:flex;align-items:center;justify-content:center;
+      height:70px;padding:5px 2px;border:0;border-radius:0;background:transparent;
+      box-shadow:none;color:#fff4e5;font-size:16px;font-weight:900;
+      text-shadow:0 2px 6px rgba(0,0,0,.95);
+      transition:color .15s ease,text-shadow .15s ease;
+    }
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item::before,body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item::before{display:none!important;}
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item::after,body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item::after{
+      content:"";position:absolute;left:12%;right:12%;bottom:7px;height:3px;
+      background:transparent;opacity:0;box-shadow:none;pointer-events:none;
+    }
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused,body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused{
+      border:0;background:transparent;box-shadow:none;color:#ffd675;
+      text-shadow:0 0 12px rgba(255,172,40,.75),0 2px 5px rgba(0,0,0,.9);
+    }
+    body.tv-layout-8-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused::after,body.fan-layout-8:not(.tv-layout-8-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused::after{
+      opacity:1;background:linear-gradient(90deg,transparent,#ffb62e 25%,#ffe39a 50%,#ffb62e 75%,transparent);
+      box-shadow:0 0 7px rgba(255,171,32,.8),0 0 16px rgba(204,24,16,.55);
+    }
+
 </style>
 </head>
 
