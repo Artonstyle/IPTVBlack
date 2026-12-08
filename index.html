@@ -6282,6 +6282,18 @@
     /* Keep layout 9 artwork clear behind the navigation. */
     body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) header{background:transparent!important;box-shadow:none!important;}
 
+    /* Improve text contrast without placing a dark panel over the artwork. */
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item{
+      font-size:19px;font-weight:900;
+      text-shadow:-1px -1px 2px #000,1px -1px 2px #000,-1px 1px 2px #000,1px 1px 2px #000,0 2px 6px #000!important;
+    }
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.fan-opened,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.fan-opened{
+      text-shadow:-1px -1px 2px #000,1px 1px 2px #000,0 0 8px #000,0 0 14px rgba(255,157,24,.9)!important;
+    }
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused{
+      text-shadow:-1px -1px 2px #000,1px 1px 2px #000,0 0 8px #000,0 0 12px rgba(255,186,60,.85)!important;
+    }
+
 </style>
 </head>
 
