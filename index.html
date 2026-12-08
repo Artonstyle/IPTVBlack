@@ -6245,6 +6245,40 @@
     body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .fan9-actions button{background:rgba(12,5,6,.94);border-color:#ad7237;color:#fff4df;}
     body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #tv-color-hint{border-color:rgba(255,176,57,.58);background:rgba(8,3,4,.9);}
 
+    /* Layout 9 uses the same text-only navigation as layout 8. */
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu{background:transparent!important;border:0!important;box-shadow:none!important;gap:6px;overflow:visible;}
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item{
+      position:relative;overflow:visible;display:flex;align-items:center;justify-content:center;flex-direction:row;
+      height:70px;padding:5px 2px;border:0!important;border-radius:0!important;clip-path:none!important;
+      background:transparent!important;box-shadow:none!important;color:#fff4e5!important;font-size:16px;font-weight:900;
+      text-shadow:0 2px 6px rgba(0,0,0,.95)!important;
+    }
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item::before,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item::before{display:none!important;}
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item::after,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item::after{
+      content:"";position:absolute;left:12%;right:12%;bottom:7px;height:3px;
+      background:transparent;opacity:0;box-shadow:none;transform:none;pointer-events:none;
+    }
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.fan-opened,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.fan-opened{
+      border:0!important;background:transparent!important;box-shadow:none!important;color:#ffd675!important;
+      text-shadow:0 0 10px rgba(255,172,40,.75),0 2px 5px rgba(0,0,0,.9)!important;
+    }
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused{
+      border:0!important;background:transparent!important;box-shadow:none!important;
+      text-shadow:0 0 10px rgba(255,215,120,.8),0 2px 5px #000!important;
+    }
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused:not(.fan-opened),body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused:not(.fan-opened){color:#fff!important;}
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused::after,body.fan-layout-9:not(.tv-layout-9-active):not(.is-fullscreen):not(.epg-guide-on) #menu .item.focused::after{
+      opacity:1;background:linear-gradient(90deg,transparent,#ffb62e 25%,#ffe39a 50%,#ffb62e 75%,transparent);
+      box-shadow:0 0 7px rgba(255,171,32,.8),0 0 16px rgba(204,24,16,.55);transform:none;
+    }
+    /* The edge artwork glows; the native video is never animated or covered. */
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .column::after{filter:drop-shadow(0 0 5px rgba(255,127,23,.9));animation:fan9BorderGlow 3.8s ease-in-out infinite alternate;}
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .player-side::before{filter:drop-shadow(0 0 5px rgba(255,161,39,.85));}
+    body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view .player-info{box-shadow:0 0 13px rgba(255,95,25,.55),inset 0 0 5px rgba(255,188,68,.22)!important;}
+    @keyframes fan9BorderGlow{from{opacity:.82;}to{opacity:1;}}
+    @media (prefers-reduced-motion:reduce){body.tv-layout-9-active:not(.is-fullscreen):not(.epg-guide-on) #tv-view > .column::after{animation:none;}}
+    body.tv-layout-9-active #theme-motion-bg.motion-paused ~ main #tv-view > .column::after{animation-play-state:paused;}
+
 </style>
 </head>
 
