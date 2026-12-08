@@ -24613,6 +24613,71 @@ function playHoloNavigationTone(e){
   }catch(ex){}
 }
 document.addEventListener("keydown",playHoloNavigationTone);
+
+/* Hidden multi-playlist selector. */
+var quickLists=[
+ {name:"Germany",file:"germany.m3u"},
+ {name:"IPTV",file:"iptv.m3u"},
+ {name:"Kurdisch",file:"kurdisch.m3u"}
+];
+var quickListOpen=false,quickListBusy=false,quickListIndex=0,quickListZeroCount=0,quickListLastZero=0;
+var quickListSelected=[false,false,false];
+function quickListRender(message){
+ var overlay=$("quick-list-overlay");if(!overlay)return;
+ var html='<div style="width:650px;max-width:90%;padding:28px;background:#07152a;border:2px solid #00cfff;border-radius:16px;box-shadow:0 12px 40px #000;color:white;font:24px Arial,sans-serif"><div style="font-size:32px;font-weight:bold;margin-bottom:12px">Playlisten auswählen</div><div style="font-size:18px;color:#b9cede;margin-bottom:20px">Mit OK markieren · mehrere Listen möglich</div>';
+ for(var i=0;i<quickLists.length;i++)html+='<button type="button" data-quick-list="'+i+'" style="display:block;width:100%;text-align:left;margin:8px 0;padding:16px;color:white;font-size:23px;background:'+(quickListIndex===i?'#074a64':'#101f35')+';border:2px solid '+(quickListIndex===i?'#00ddff':'#40566b')+';border-radius:8px">'+(quickListSelected[i]?'☑':'☐')+' '+quickLists[i].name+'</button>';
+ html+='<button type="button" data-quick-list="3" style="display:block;width:100%;margin-top:18px;padding:16px;color:white;font-size:23px;font-weight:bold;background:'+(quickListIndex===3?'#007d93':'#16465a')+';border:2px solid '+(quickListIndex===3?'#00ddff':'#40566b')+';border-radius:8px">Ausgewählte laden</button><div style="min-height:26px;margin-top:12px;font-size:17px;color:#ffd483">'+(message||'Zurück: schließen')+'</div></div>';
+ overlay.innerHTML=html;
+}
+function quickListClose(){if(quickListBusy)return;quickListOpen=false;var el=$("quick-list-overlay");if(el)el.style.display="none";quickListZeroCount=0;}
+function quickListShow(){
+ quickListOpen=true;quickListBusy=false;quickListIndex=0;
+ var el=$("quick-list-overlay");
+ if(!el){el=document.createElement("div");el.id="quick-list-overlay";el.style.cssText="position:fixed;top:0;left:0;right:0;bottom:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.82);z-index:2147483640";el.onclick=function(e){var n=e.target;while(n&&n!==el&&!n.hasAttribute("data-quick-list"))n=n.parentNode;if(!n||n===el||quickListBusy)return;quickListIndex=Number(n.getAttribute("data-quick-list"));quickListChoose();};document.body.appendChild(el);}
+ el.style.display="flex";quickListRender();
+}
+function quickListChoose(){
+ if(quickListBusy)return;
+ if(quickListIndex<3){quickListSelected[quickListIndex]=!quickListSelected[quickListIndex];quickListRender();return;}
+ var selected=quickLists.filter(function(item,i){return quickListSelected[i];});
+ if(!selected.length){quickListRender("Bitte mindestens eine Playlist markieren.");return;}
+ quickListBusy=true;quickListRender("Playlisten werden geladen …");
+ Promise.all(selected.map(function(item){
+   var url="https://raw.githubusercontent.com/Artonstyle/IPTVBlack/main/listen/"+item.file+"?t="+Date.now();
+   return fetch(url,{cache:"no-store"}).then(function(r){if(!r.ok)throw new Error(item.name+" (HTTP "+r.status+")");return r.text();}).then(function(t){if(!/#EXTINF/i.test(t))throw new Error(item.name+" enthält keine Sender.");return t;}).catch(function(){throw new Error(item.name+" konnte nicht geladen werden. Internetverbindung prüfen.");});
+ })).then(function(parts){
+   var previous=allChannels,oldEpg=epgUrl;
+   parseM3U(parts.join("\n"),function(){
+     if(!allChannels.length){allChannels=previous;epgUrl=oldEpg;quickListBusy=false;quickListRender("Keine abspielbaren Sender gefunden.");return;}
+     quickListBusy=false;quickListClose();applyLoadedTvState();
+     for(var i=0;i<menuItems.length;i++)if(menuKeyAt(i)==="tv"){setMenuView(i);break;}
+     if($("info-box"))$("info-box").innerText="Playlisten geladen: "+allChannels.length+" Sender";
+   });
+ }).catch(function(err){quickListBusy=false;quickListRender(err.message||"Playlisten konnten nicht geladen werden.");});
+}
+function quickListKey(e){
+ var k=normalizedKeyCode(e);
+ if(quickListOpen){
+   if(e.preventDefault)e.preventDefault();
+   if(quickListBusy)return true;
+   if(k===KEY.UP||k===KEY.LEFT){quickListIndex=Math.max(0,quickListIndex-1);quickListRender();}
+   else if(k===KEY.DOWN||k===KEY.RIGHT){quickListIndex=Math.min(3,quickListIndex+1);quickListRender();}
+   else if(k===KEY.ENTER)quickListChoose();
+   else if(k===KEY.BACK_1||k===KEY.BACK_2||k===27)quickListClose();
+   return true;
+ }
+ var intro=$("app-intro");
+ var blocked=area!=="menu"||isFullscreen||epgGuideActive||themePickerActive||sportLiveOverlayOpen||vkActive||pinModalActive||renameModalActive||quickInputActive||confirmModalActive||editMenuActive||moveModeActive||(intro&&intro.classList.contains("active")&&!intro.classList.contains("hidden"))|| (e.target&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName||""));
+ if(blocked){quickListZeroCount=0;return false;}
+ if(keyCodeToDigit(e)==="0"){
+   var now=Date.now();quickListZeroCount=(now-quickListLastZero<3000)?quickListZeroCount+1:1;quickListLastZero=now;
+   if(e.preventDefault)e.preventDefault();
+   if(quickListZeroCount>=4){quickListZeroCount=0;quickListShow();}
+   return true;
+ }
+ quickListZeroCount=0;return false;
+}
+
 document.addEventListener("keydown", function(e){
   var pushOv=$("app-push-overlay");
   if(pushOv && pushOv.classList.contains("active")){
@@ -24637,6 +24702,7 @@ document.addEventListener("keydown", function(e){
     if(e){ try{ e.preventDefault(); }catch(ex0){} try{ e.stopPropagation(); }catch(ex1){} }
     return;
   }
+  if(quickListKey(e)) return;
   var k=e.keyCode;
   // Capture Tizen remote keys before any channel navigation while the
   // SPORTS live panel is visible.
